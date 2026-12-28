@@ -49,7 +49,7 @@ const FLAT={hp:1,pow:1,arm:1,regen:1,sh0:1};
 /* every number that decides how hard the game is */
 const BAL={
  hp:[1.04,1,.97],atk:[1.58,2.06,2.51],     // by difficulty: harder means sharper blows, not longer fights
- len:[1.2,1.07,1.02,.7],lenHp:[1.08,1.02,1,1.1],   // by length: attack, health
+ len:[1.2,1.07,1.02,.7],lenHp:[1.08,1.02,.97,1.1],   // by length: attack, health
  act:[.89,1.02,1.05],actHp:[1,1,1],                // by act: attack, health
  epic:[.86,.85,1.16],                       // the same for the epic, where an act is several nations long
  fight:{hp:[3.9,2.45,1.75],atk:[1.15,.78,.6]},elite:{hp:3.1,atk:1.15},guard:{hp:4.2,atk:1.12},boss:{hp:9.8,atk:1.45},
@@ -219,7 +219,7 @@ class Game{
  /* here: at a fire, in a library, on the road. Anywhere else, and right after a clue, it would only get in the way, so it waits */
  learnLore(here){const L=this.rep.lines;if(this.world){if(!here||L.length&&L[L.length-1].k==='clue'){this.oweLore++;return}if(this.oweLore)this.oweLore--}const left=C.secrets.map((_,i)=>i).filter(i=>!this.lore.includes(i));if(left.length){const i=this.pick(left);this.lore.push(i);this.rep.lines.push({k:'lore',i})}this.quest('lore2')}
  clueN(){return Object.keys(this.clue).length}
- wild(p){if(this.calm)return;const w=this.once(C.wild);if(!w)return;this.say(w[0],{me:{P:p.i},ally:{P:1-p.i}},'wild');this.fx(p,w[1])}
+ wild(p){if(this.calm)return;const w=this.amb?this.amb(C.wild):this.once(C.wild);if(!w)return;this.say(w[0],{me:{P:p.i},ally:{P:1-p.i}},'wild');this.fx(p,w[1])}
  maybeWild(p,extra){const b=[9,20,38][this.set.chaos]*(this.L('chaos')?1.8:1)+(extra||0);if(this.ch(b))this.wild(p)}
  /* gear */
  mkGear(bonus){const r=this.rnd()*100-(bonus||0)*18-Math.min(16,this.lvl*.8);const rar=bonus>=3?3:bonus>=2?(r<-30?3:2):r<4?3:r<24?2:r<60?1:0;
@@ -298,7 +298,7 @@ class Game{
   const t=ok?o[3]:o[5],a={me:who&&!/\{me\}([’']s|( \w+ly| never| still| only| also| just| almost| then| both)? \w+(s|sn’t)\b)|” ?\w+s \{me\}/.test(t[1])&&!t[0].includes('{ally}')&&!t[1].includes('{ally}')?who:{P:p.i},ally:{P:1-p.i},...(args||{}),...(op&&op.xa||{})};this.say(t,a,ok?'ok':'no');if(op&&['cls','bg'].includes(op.tag))this.spoken['t:'+(op.src[3])[1]]=++this.spokenN;if(op&&['cls','bg','relic'].includes(op.tag))this.outcome(e,p,ok);this.fx(p,ok?o[4]:o[6]);
   if(nat===20){this.from(A('掷出二十，骰神额外赏了一点：','A twenty. The Dice God throws in something extra:'));this.fx(p,this.pick(['f+1','l','m+4','S:luk+1']))}if(nat===1)this.fx(p,this.pick(['W','c+1','h-6']));
   if(!ok&&!nat&&!(op&&op.tag==='sab')&&this.ch(18)){const l=this.once(this.LUCKY);if(l){this.say(l[0],{me:{P:p.i}},'ok');this.fx(p,l[1])}}
-  if(op&&op.tag==='sab'){this.fx(p,'r-1');return}const own=ok?e.won:e.lost,w=who?[0,1]:[p.i];if(own)this.deeds.push({w,ok,r:own,s:1,b:this.act});else if(e.r&&!(op&&op.tag&&op.tag!=='when')&&(ok||!this.sure_))this.deeds.push({w,ok,r:e.res?this.goodTurn(e.id):e.r[ok?0:1],b:this.act})}
+  if(op&&op.tag==='sab'){this.fx(p,'r-1');return}const own=ok?e.won:e.lost,w=who?[0,1]:[p.i];if(own)this.deeds.push({w,ok,r:own.map(t=>t.replace(/\{me\}/g,'{w}')),s:1,b:this.act});else if(!(op&&op.tag&&op.tag!=='when')&&(ok||!this.sure_)){const r=this.rumour(e,ok,[e.o.findIndex(x=>x===o||x[2]&&o[2]&&x[2][1]===o[2][1])]);if(r&&!this.deeds.some(d=>d.r[1]===r[1]&&d.w.join()===w.join()))this.deeds.push(Object.assign({w,ok,r,b:this.act},e.r&&r===e.r[ok?0:1]?{}:{n:1}))}}
  ownDc(p,c,ph){return c.j||{s:this.own(p,c.x),dc:11+ph.dcx+(hash(c.x)%4)-(c.x.length>10?1:0)}}
  ownFx(p,c,r){const j=c.j,s=r.line.s;this.fx(p,j?r.ok?j.fx:j.nf:r.ok?this.pick(['l m+2','m+4 f+1','K:? m+1','T:hero g+15','g+35','Q m+1','S:'+s+'+1 m+1','2h+15 r+1']):this.pick(this.calm?['h-10','c+1 m+1','h-5 m-1','g-8']:['h-10','T:frog','T:tipsy h-4','c+1 m+1','W','T:stone']))}
  ownWay(p,c,r){
@@ -344,7 +344,7 @@ this.stock=[0,1].map(i=>{const g=[this.mkGear(0),this.mkGear(1)];const pr=(v)=>M
   this.quest('gear');if(!(this.shut[0]&&this.shut[1]))this.q.unshift(()=>this.phShop(false));else if(!this.shopN)this.log(A('商队收起整条街，叮叮当当地走远了。','The caravan folds up its street and jingles away.'))}
  n_rest(){const o=i=>{const l=[{t:A('睡一觉','Sleep'),sub:A('回复一半生命，清除诅咒','Recover half your health and lose curses'),ic:'rest'},{t:A('读书学习','Study by lamplight'),sub:A('也许能弄懂一些隐藏的事','You might work out something hidden'),...this.opt(this.P[i],'int',10+this.act),ic:'study'},{t:A('围着火聊聊往事','Trade stories by the fire'),sub:A('两人都选，羁绊大增','If you both do, your bond grows a lot'),ic:'friend'},{t:A('练功','Train'),sub:A('强化一个技能','Strengthen one skill'),ic:'battle'},{t:A('去附近找找吃的','Forage nearby'),sub:A('看运气','Depends on luck'),...this.opt(this.P[i],'luk',11),ic:'unk'}];
    if(this.mode!=='coop')l.push({t:A('趁{ally}睡着，翻一翻背包','Go through {ally}’s bag while they sleep'),a:{ally:{P:1-i}},ic:'sab'});return l};
-  this.set_('rest',{title:A('营火','Campfire'),art:'fire',text:[{t:this.once([A('雨停了，柴有点湿，冒了一阵烟才肯着。','The rain has stopped. The wood is damp, and smokes for a while before it agrees to burn.'),A('远处还有一堆火。你们谁也没说话，朝那边举了举杯子。','There’s another fire, far off. Neither of you says anything. You lift your cups to it.'),A('锅里的汤咕嘟了一声，像要插句话。','The soup gives one loud bubble, as if it had something to add.'),A('火升起来了。天上的裂缝像一道没合上的门，漏下一点别处的光。','The fire catches. The crack in the sky hangs like a door left ajar, letting in some other place’s light.'),A('今晚的风很轻，像是有人在远处踮着脚走路。','The wind is light tonight, as if someone far off were walking on tiptoe.')],1)}],opts:[o(0),o(1)]})}
+  this.set_('rest',{title:A('营火','Campfire'),art:'fire',text:[{t:this.amb([A('雨停了，柴有点湿，冒了一阵烟才肯着。','The rain has stopped. The wood is damp, and smokes for a while before it agrees to burn.'),A('远处还有一堆火。你们谁也没说话，朝那边举了举杯子。','There’s another fire, far off. Neither of you says anything. You lift your cups to it.'),A('锅里的汤咕嘟了一声，像要插句话。','The soup gives one loud bubble, as if it had something to add.'),A('火升起来了。天上的裂缝像一道没合上的门，漏下一点别处的光。','The fire catches. The crack in the sky hangs like a door left ajar, letting in some other place’s light.'),A('今晚的风很轻，像是有人在远处踮着脚走路。','The wind is light tonight, as if someone far off were walking on tiptoe.')],1)}],opts:[o(0),o(1)]})}
  do_rest(c){this.open('rest',A('营火','Campfire'),'fire');const talk=c[0].i===2&&c[1].i===2;if(c[0].i===c[1].i)this.quest('meld');
   if(talk){this.say(this.pick([A('{a}讲了一件从没告诉过别人的事。{b}没有说话，只是往火里添了根柴，坐近了一点。','{a} tells something never told before. {b} says nothing, adds a log, and sits a little closer.'),A('你们约定：如果有一天走散了，就去第一次见面的那个岔路口等。','You agree: if you’re ever separated, wait at the fork where you first met.')]),{a:{P:0},b:{P:1}});this.fx(this.P[0],'r+3 2h+15 2w+1');this.learnLore(1)}
   [0,1].forEach(i=>{const p=this.P[i],k=c[i].i,me={me:{P:i},ally:{P:1-i}};
@@ -404,7 +404,7 @@ this.stock=[0,1].map(i=>{const g=[this.mkGear(0),this.mkGear(1)];const pr=(v)=>M
   this.set_('gate',{title:this.gateName(),art:'stairs',big:1,text:tx,opts:[o,o.map(x=>({...x}))]})}
  gateName(){return this.main?A('最后一段路','The Last Stretch'):A('最后的台阶','The Last Stair')}
  best(s){return this.modOf(this.P[0],s)>=this.modOf(this.P[1],s)?this.P[0]:this.P[1]}
- do_gate(c){const mn=!!this.main,V={v:this.vn};this.open('fork',this.gateName(),'stairs');let k=c[0].i;if(c[0].i!==c[1].i){let a,b;do{a=this.int(1,20);b=this.int(1,20)}while(a===b);this.rep.lines.push({k:'versus',a,b});k=c[a>b?0:1].i}else this.dm('same');
+ do_gate(c,ph){const mn=!!this.main,V={v:this.vn};this.open('fork',this.gateName(),'stairs');let k=c[0].i;if(c[0].i!==c[1].i){let a,b;do{a=this.int(1,20);b=this.int(1,20)}while(a===b);this.rep.lines.push({k:'versus',a,b});const w=a>b?0:1;k=c[w].i;if(this.world)this.decided(w,ph.opts[w][k],ph.opts[1-w][c[1-w].i])}else{this.dm('same');if(this.world)this.say(A('你们选了：{x}','You chose: {x}'),{x:{t:ph.opts[0][k].t,a:ph.opts[0][k].a}},'q')}
   const best=s=>this.best(s);let pre=0;
   if(k===0){this.say(mn?A('你们并排走过去，没有躲，也没有跑。{v}看着你们走完最后一步。','You walk up side by side. You don’t hide and you don’t run. {v} watches you take the last step.'):A('你们一级一级走上去，念出每一个名字。念到最后一级时，那些名字也在念你们的。','You climb, reading each name aloud. By the last step, the names are reading yours.'),V);this.fx(this.P[0],'2T:hero 2w+1')}
   else if(k===1){const r=this.roll(best('agi'),'agi',13);if(r.ok){pre=16;this.say(A('等{v}发现时，你们已经站在身后了。','By the time {v} notices, you’re already close behind.'),V,'ok')}else{this.say(mn?A('绕了半圈，又绕回了原地。{v}一直在看着。','You go half way round and come out where you started. {v} has been watching the whole time.'):A('侧门是画上去的。{v}靠在旁边看了很久。','The side door is painted on. {v} has been leaning next to it for some time.'),V,'no');this.fx(this.P[0],'2h-10')}}
@@ -548,7 +548,7 @@ this.stock=[0,1].map(i=>{const g=[this.mkGear(0),this.mkGear(1)];const pr=(v)=>M
    for(const k of ['wk','vu','up','th'])if(u.st[k]>0)u.st[k]--};
   [...this.P,...b.en].forEach(tick);
   this.P.forEach(p=>{for(const k in p.cd)if(p.cd[k]>0)p.cd[k]--;if(p.hp>0){const r=this.M(p,'regen');if(r)p.hp=Math.min(p.max,p.hp+r);p.en=Math.min(p.men,p.en+1+(this.L('surge')?1:0))}});
-  if(!(this.main&&(b.o.boss||b.o.guard))&&this.ch([2,5,11][this.set.chaos]*(this.L('chaos')?1.8:1))){const p=this.pick(this.up_().length?this.up_():this.P);this.say(this.once([A('一只鸡从战场中间走过去，走得很慢，谁也不好意思动手。','A hen walks across the battlefield, taking her time. Nobody likes to strike.'),A('不知谁家的饭好了，香味飘过来，两边都咽了一下口水。','Somebody’s dinner is ready. The smell drifts over, and both sides swallow.'),A('云散开一点，太阳正好照在你们这边。','The clouds part a little, and the sun falls exactly on your side.'),A('主持人打翻了茶。战场上下起了热茶。','The host spills their tea. It rains on the battlefield, warm.'),A('一扇门在战场中间打开，有人探头说“走错了”，又关上了。','A door opens mid-battle. Someone looks in, says “wrong room,” and shuts it.'),A('所有人突然同时忘了自己在干什么。','For a moment everyone forgets what they were doing.')],1),{},'wild');this.P.forEach(q=>this.mend(q,this.z(6)));}
+  if(!(this.main&&(b.o.boss||b.o.guard))&&this.ch([2,5,11][this.set.chaos]*(this.L('chaos')?1.8:1))){const p=this.pick(this.up_().length?this.up_():this.P);this.say(this.amb([A('一只鸡从战场中间走过去，走得很慢，谁也不好意思动手。','A hen walks across the battlefield, taking her time. Nobody likes to strike.'),A('不知谁家的饭好了，香味飘过来，两边都咽了一下口水。','Somebody’s dinner is ready. The smell drifts over, and both sides swallow.'),A('云散开一点，太阳正好照在你们这边。','The clouds part a little, and the sun falls exactly on your side.'),A('主持人打翻了茶。战场上下起了热茶。','The host spills their tea. It rains on the battlefield, warm.'),A('一扇门在战场中间打开，有人探头说“走错了”，又关上了。','A door opens mid-battle. Someone looks in, says “wrong room,” and shuts it.'),A('所有人突然同时忘了自己在干什么。','For a moment everyone forgets what they were doing.')],1),{},'wild');this.P.forEach(q=>this.mend(q,this.z(6)));}
   if(du){if(this.P.some(p=>p.hp<=0))return this.duelEnd();return this.phBattle()}
   if(b.o.boss&&b.en[0].hp<=0)this.foes().forEach(e=>{e.hp=0;this.log(A('没有了主人，{e}散成一阵风。','With its master gone, {e} scatters like dust.'),{e:e.n},'good')});
   this.quest('fame');if(!this.foes().length)return this.won();if(!this.up_().length)return this.wiped();
@@ -648,6 +648,8 @@ this.stock=[0,1].map(i=>{const g=[this.mkGear(0),this.mkGear(1)];const pr=(v)=>M
 }
 /* quests that count something: how many it takes (C.quests[id].count can say otherwise). gear and fame look at what you have */
 Game.COUNT={kill:4,meld:1,noharm:1,same2:2,lore2:2,extreme:1,fate2:2,elite:1,own2:2,cond2:2,combo2:2,visit3:3};
+/* everybody who asks for this says four */
+if(C.quests&&C.quests.kill&&C.quests.kill.count===3){C.quests.kill.count=4;C.quests.kill.d=C.quests.kill.d.map(t=>t.replace('3','4'))}
 Game.HAVE={gear:3,fame:22,gold:130}; // these look at what the two of you have between you
 Game.prototype.LUCKY=[[A('不过{me}摔倒的地方，正好有人落下了一样东西。','Then again, somebody had dropped something right where {me} landed.'),'p+1'],[A('有人笑得太开心，扔来几枚硬币。','Somebody laughs so hard they throw coins.'),'g+14'],
  [A('{me}拍拍灰站起来，莫名觉得运气要变好了。','{me} gets up, dusts off, and feels oddly sure that luck is about to turn.'),'w+1'],[A('这件糗事很快传开了，而且越传越好听。','Word of the mishap gets around, and improves with every telling.'),'m+2']];

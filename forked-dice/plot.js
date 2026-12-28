@@ -95,10 +95,14 @@ mix(Game.prototype,{
  afterWarden(){if(this.main&&this.act===2){this.q.push(()=>this.breath(),()=>this.lastStep());return}if(this.main&&!this.epic)this.q.push(()=>this.nextAct());else this.q.push(()=>this.phFork())},
  nextAct(){this.act++;this.node=0;this.leg=0;this.law=this.pick(C.laws.filter(l=>l.id!==this.law.id));this.leadDone=!this.lead();this.mainDone=!this.beat();const to=this.mainAt(this.act);if(to)this.biomes[this.act]=to;this.q.push(()=>this.phRoute(),()=>this.phLevel(),()=>this.actCard())},
  /* straight there, or by way of another nation */
- phRoute(){const to=this.biomes[this.act],B=C.biomes,law=b=>(C.realm&&C.realm[b]&&C.realm[b].law)||B[b].l,all=Object.keys(B).filter(b=>b!==to&&b!==this.prev),nu=all.filter(b=>!this.visited.includes(b)),l=this.shuffle(nu.length>1?nu:all).slice(0,2);
+ /* a story that cannot wait: act three has no way round and no side trips to other nations */
+ get hurry(){return this.act===2&&!!this.main&&!this.epic&&!!(this.mainOf()||{}).hurry},
+ goStraight(){const to=this.biomes[this.act];this.open('route',A('没工夫绕路','No Time to Lose'),'map');if(this.goal())this.say(A('接下来：{g}','Next: {g}'),{g:this.goal()},'goal');this.bonus=1;
+  this.say(to===this.prev?A('这件事等不了。你们只歇了口气，就接着往前赶。','This can’t wait. You stop just long enough to catch your breath, and press on.'):A('这件事等不了。你们没有绕路，直接赶往{b}，路上轮流打了个盹。','This can’t wait. You go straight to {b}, and take turns to doze on the way.'),{b:C.biomes[to].n},'ok');this.P.forEach(p=>this.heal(p,R(p.max*.25)))},
+ phRoute(){if(this.hurry)return this.goStraight();const to=this.biomes[this.act],B=C.biomes,law=b=>(C.realm&&C.realm[b]&&C.realm[b].law)||B[b].l,all=Object.keys(B).filter(b=>b!==to&&b!==this.prev),nu=all.filter(b=>!this.visited.includes(b)),l=this.shuffle(nu.length>1?nu:all).slice(0,2);
   const o=[{t:to===this.prev?A('留在{b}，接着往下查','Stay in {b} and follow the trail'):A('直接去{b}','Go straight to {b}'),a:{b:B[to].n},sub:A('主线就在那里。早到一天，先歇口气','The main story is there. You arrive a day early, and rested'),tag:'straight',mark:'main',realm:to,days:1,ic:'path'},...l.map(b=>({t:A('绕道{b}','Go by way of {b}'),a:{b:B[b].n,s:law(b)},sub:A('停一站：镇上的人，和当地的一件事。之后少一天。{s}','One stop: its town, its people, and something that is going on there. Costs a day. {s}'),tag:'via',realm:b,days:-1,ic:'path',rep:this.regard(b),price:R(100*this.priceOf(b))}))];
   this.set_('route',{title:A('走哪条路？','Which Way?'),art:'map',big:1,text:[...(this.goal()?[{t:A('接下来：{g}','Next: {g}'),a:{g:this.goal()},c:'goal'}]:[]),{t:A('下一站是{b}。你们各选一条路；意见不合，由骰子裁定。','The next stop is {b}. Each of you picks a road. If you differ, the dice decide.'),a:{b:B[to].n}}],opts:[o,o.map(x=>({...x}))]})},
- do_route(c,ph){this.open('route',ph.title,'map');const o=ph.opts[0][this.vote(c)],to=this.biomes[this.act],a={b:C.biomes[o.realm].n};
+ do_route(c,ph){this.open('route',ph.title,'map');const o=ph.opts[0][this.vote(c,ph.opts)],to=this.biomes[this.act],a={b:C.biomes[o.realm].n};
   if(o.tag==='straight'){this.bonus=1;this.say(this.once([A('你们没有绕路。到的时候天还早，先睡了个好觉。','You take the short road, get there early, and sleep well.'),A('近路就是近。你们早到了一天，把靴子晾干，把刀磨好。','The short road really is short. You’re a day early, with time to dry your boots and sharpen things.')],1),a,'ok');this.P.forEach(p=>this.heal(p,R(p.max*.25)));return}
   this.bonus=-1;this.say(A('你们绕了一点路，先去{b}看看。','You take the long way round, to have a look at {b} first.'),a,'ok');this.q.unshift(()=>this.stopIn(o.realm,to))},
  /* one stop on the way: the town, its people, one story of the place */
@@ -123,10 +127,28 @@ mix(Game.prototype,{
   fun:['{me} have a wonderful time. Epics rarely cover that, and the bards are stumped.','{me} say next time will be better. Everyone is already packing.']},
  inq(t){return t.map(x=>x.replace(/“/g,'‘').replace(/”/g,'’'))},
  /* a line that is only told the first time */
+ /* what cannot be where you are: weather and ground. Only for small talk, omens and news, never for the words of a story */
+ NOT:{desert:/雨(?!伞)|雪(?!橇)|冰|雾|湿|泥|\brain|\bsnow|\bic(e|y|icle)|\bdamp|\bwet\b|\bmud|\bfog|\bditch|puddle/i,lava:/雨(?!伞)|雪(?!橇)|冰|\brain|\bsnow|\bic(e|y|icle)|\bfrost\b/i,frost:/雨(?!伞)|泥|蚊|沙丘|\brain|\bmud|mosquito|\bdune/i,swamp:/雪(?!橇)|结冰|冰溜|沙丘|\bsnow|icicle|\bdune/i,coast:/雪(?!橇)|沙丘|\bsnow|\bdune/i,ruin:/潮水|泥|沙丘|\btide|\bmud|\bdune/i,forest:/潮水|沙丘|\btide|\bdune/i},
+ /* and what does not go with the sky of the day */
+ SKY:{fog:/太阳|阳光|月亮|星光|\bsun(ny|light|shine)?\b|moonlight/i,crit:/太阳|阳光|\bsun(ny|light|shine)?\b/i},
+ suits(x){const t=typeof x[0]==='string'?x:x[0]||x.t,s=t[0]+' '+t[1],b=this.biomes&&this.here,l=this.law&&this.law.id;return !(hasKey(this.NOT,b)&&this.NOT[b].test(s))&&!(hasKey(this.SKY,l)&&this.SKY[l].test(s))},
+ /* news about another nation may have that nation's weather in it */
+ away_(t){return Object.keys(C.biomes).some(b=>b!==this.here&&(t[0].includes(C.biomes[b].n[0])||t[0].includes(C.biomes[b].n[0].slice(-2))))},
+ /* once(), but only with what can be true here today */
+ amb(l,must){const q=(l||[]).filter(x=>this.suits(x));return q.length?this.once(q,must):must?this.once(l,must):null},
+ /* The written rumours that belong to one way of doing it: [when it went well, when it didn't], the numbers of the options they are true of, null for all of them.
+    Anybody who did it another way gets a plain sentence that is always true. A scene with won and lost needs none of this */
+ FITS:{bridge:[[0],[1]],backward:[[1],[1]],years:[[0,1],[0,1]],wells:[[0],[]],pawn:[null,[1]],poster:[[1],null],giant:[[2],[2]],chess:[[0],[1]],fish:[[1],[0]],mirror:[[0],[1]],dragonet:[[0],[2]],funeral:[[0],[1]],helmet:[[1],[2]],party:[[0,2],[1]],goose:[[0,1],[2]],market:[[1],[2]],moon:[[1],[1]],box:[[1],[0]],ring:[[0],[0]],shrine:[[1],[0,1]],letter:[[2],[0]],library:[[1,2],[1,2]],cats:[[0],[2]],headless:[[0],[2]],alchemy:[[0,1],[1]],inn:[[0,1],[0]],twins:[[0],[1]],tear:[[0],[0]],
+  frostplank:[null,[0]],frosthall:[[1],[2]],frostdinner:[[0],[0]],frostspeech:[null,[0,1]],frostglove:[null,[2]],swamppots:[null,[0,1]],swampgasp:[null,[1,2]],swampmenu:[null,[2]],swampbandits:[null,[0]],swampseek:[null,[2]],swampface:[[1,2],[2]],dragon2:[null,[1]],mom:[[0],[1]],goose2:[[0,2],null],write:[[0,1],[]],socks:[[0],[2]],
+  kitchenline:[null,[2]],icetypo:[[1,2],[2]],tubenvoy:[null,[2]],leadsmuggle:[null,[0,2]],unwed:[null,[1]],brothfamine:[null,[2]],muddyspy:[null,[2]],cutcable:[null,[2]],sinkrefuge:[null,[0]],seadebt:[null,[0,2]],driftbell:[[0],[0]],skycrown:[null,[2]],cloudraft:[[1,2],[2]],truthtoad:[[2],[0]],
+  frostgate:[[1]],fadingstone:[[0]],youngguard:[[0]],lastsoup:[[0,1]],granaryaunt:[[0,1]],skystairs:[[0]],shroompomp:[[0,1]],teavault:[[0]],fighter1:[[2]],fighter2:[[1]],mage1:[[0,2]],mage2:[[0]],ranger2:[[0,2]],necro1:[[0]],
+  past_orphan:[[0,2]],past_noble:[[0,1]],past_vet:[[0,1]],past_cook:[[0]],past_gambler:[[0,1]],past_prophet:[[2]],past_circus:[[0,2]]},
+ rumour(e,ok,ws){if(e.res)return ok?this.goodTurn(e.id):null;if(!e.r)return null;const f=this.world&&hasKey(this.FITS,e.id)?this.FITS[e.id][ok?0:1]:null;if(!f||ws.length&&ws.every(w=>f.includes(w)))return e.r[ok?0:1];
+  if(this.calm&&!this.curMain)return null;const n=C.biomes[this.here].n,en=n[1].replace(/^The /,'the ');return ok?['{w}在'+n[0]+'帮人办成过一件事','{w} helped somebody out of a fix in '+en]:['{w}在'+n[0]+'想帮人的忙，没帮上','{w} tried to help somebody in '+en+', and it didn’t work out']},
  /* one of the list that has not been used in this game, without using it up: it counts as said when somebody says it */
  unsaid(l){const z=l.filter(x=>!this.spoken['t:'+x[1]]);return z.length?this.pick(z):null},
  /* an old story that came up in the middle of something else is told later, on the road */
- oldTale(){if(!this.oweLore||this.closing)return;const l=this.once(this.TALES);if(l)this.say(l,{},'npc');this.learnLore(1)},
+ oldTale(){if(!this.oweLore||this.closing)return;const l=this.amb(this.TALES);if(l)this.say(l,{},'npc');this.learnLore(1)},
  TALES:[A('路上歇脚，赶车的老头讲起一件老事：','At a stop on the road, an old carter tells you something from long ago:'),A('你们边走边把听来的几句话拼在一起，拼出一件旧事：','Walking along, you piece together things you’ve overheard, and they make a bit of old history:'),A('路边的石碑上刻着一行小字：','A milestone has a line of small writing on it:'),A('同路的货郎嘴闲不住：','A pedlar going your way can’t keep quiet:'),A('在茶棚里等雨停，隔壁桌说起了从前：','You wait out the rain at a tea stall. The next table is talking about the old days:')],
  /* twenty years given away at Death's table */
  agedLine(c){const l=this.aged;if(!l.length)return;if(l.length>1)this.say(A('给出去的二十年，谁也没要回来。两个人上楼都慢了，正好一起歇。','Neither of you got those twenty years back. You’re both slow on the stairs now, and rest on the same step.'),{},c);else this.say(A('给出去的二十年没有还回来。{me}上楼慢了，{ally}就也走得慢，还说是自己鞋带松了。','The twenty years never came back. {me} is slower on the stairs now, so {ally} goes slowly too, and blames a loose bootlace.'),{me:{P:l[0]},ally:{P:1-l[0]}},c)},
@@ -137,7 +159,7 @@ mix(Game.prototype,{
  keep(){if(!this.main||this.kept_===this.act||this.leg)return;this.kept_=this.act;const m=new Map(),o={};for(const k of Object.keys(this))if(!SPINE.has(k))o[k]=copyOf(this[k],m);this.saved={act:this.act,o,later:this.later.slice()}},
  canRetry(){return !!this.main&&!!this.saved&&this.saved.act===this.act&&!this.retried[this.act]},
  phAgain(){this.retried[this.act]=1;this.open('end',A('这一次，你们输了','This Time You Lost'),'map');this.loseLines();this.set_('again',{title:A('故事还没完','The Story Isn’t Over'),art:'fire',big:1,text:[{t:A('要不要回到这一幕的头一天，再来一次？你们到那天为止的一切都还在。','Do you want to go back to the first day of this act and try again? Everything you had on that day is still yours.')}],opts:[0,1].map(()=>[{t:A('再来一次','Try again'),sub:A('这一幕只能回去一次','Only once in this act'),tag:'retry',ic:'dice'},{t:A('就到这里吧','Leave it there'),sub:A('听完结局','Hear how it ends'),tag:'end',ic:'path'}])})},
- do_again(c,ph){this.open('again',ph.title,'fire');const o=ph.opts[0][this.vote(c)];if(o.tag==='end'){this.finish('lost');return}
+ do_again(c,ph){this.open('again',ph.title,'fire');const o=ph.opts[0][this.vote(c,ph.opts)];if(o.tag==='end'){this.finish('lost');return}
   const s=this.saved,m=new Map();for(const k of Object.keys(this))if(!(k in s.o)&&!SPINE.has(k))delete this[k];for(const k in s.o)this[k]=copyOf(s.o[k],m);this.later=s.later.slice();this.q=[];this.fight=null;this.loot=[];this.pay=[];this.conv=[null,null];this.loseTold=false;this.say(A('天亮了。还是那张地图，还是那一天。只有你们俩记得后来的事。','Morning. The same map, the same day. Only the two of you remember what came after.'),{},'big')},
  loseLines(){const m=this.mainOf();this.loseTold=true;this.say(A('这一次你们输了。{v}得手了。','This time you lost, and {v} got away with it.'),{v:this.vn},'result');this.vSay('win');this.say(m.lose||this.ENDS.lost[1],{v:this.v.nm},'big')},
 
@@ -145,7 +167,7 @@ mix(Game.prototype,{
     result, the ending, what was really going on, the two heroes, the two of them together, people, a last line */
  finishMain(k,w,e){const m=this.mainOf(),lost=k==='lost',P=this.P;if(lost){if(!this.loseTold)this.loseLines()}else if(k!=='duel'){this.say(A('你们赢了。这个结局叫“{t}”。','You made it. This ending is called “{t}.”'),{t:this.ENDS[k][0]},'result');this.say(this.ENDS[k][1],{v:this.v.nm,t:this.v.t},'big')}
   if(m.truth&&!lost)this.say(m.truth,{v:this.v.nm,t:this.v.t},'fact');
-  const S=C.stakesEnd&&C.stakesEnd[this.main],same=P[0].h.bg===P[1].h.bg;if(S&&!lost)[0,1].forEach(i=>{const t=S[P[i].h.bg];if(t&&!(i&&same))this.own1(i,t,{v:this.v.nm},'hero')});this.pastEnd(1,'hero');
+  const S=C.stakesEnd&&C.stakesEnd[this.main],same=P[0].h.bg===P[1].h.bg;if(S&&!lost&&[0,1].some(i=>S[P[i].h.bg]))this.say(A('还有一件事，是快到头的时候才弄明白的。','One more thing had come clear, close to the end of the road.'),{},'hero');if(S&&!lost)[0,1].forEach(i=>{const t=S[P[i].h.bg];if(t&&!(i&&same))this.own1(i,t,{v:this.v.nm},'hero')});this.pastEnd(1,'hero');
   if(!lost){const ok=P.map(p=>this.goalMet(p)),one=P[0].h.goal===P[1].h.goal&&ok[0]===ok[1];P.forEach(p=>{const t=this.goalEnd(p,ok[p.i],one);if(!one)this.own1(p.i,t,{},'hero');else if(!p.i)this.say(t,{me:{P:2}},'hero')});this.agedLine('hero');this.afterwards(2)}else this.agedLine('hero')
   if(this.epic&&!lost){const t=this.forks[this.forks.length-1],q=t&&[].concat(...C.forks.map(f=>f.o)).find(o=>o[4]===t);if(q)this.say(A('那次投票你们选了“{o}”，于是：{x}','When it came to a vote you chose “{o},” and so: {x}'),{o:q[0],x:C.forkEnd[t]},'after')}
   this.pastEnd(2,'friends');this.bondLine('friends');if(!lost)this.folkAfter(5,'person');

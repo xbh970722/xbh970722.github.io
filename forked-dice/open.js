@@ -60,7 +60,7 @@ mix(Game.prototype,{
   if(k==='law'){const l=C.laws.find(l=>l.id===x);return l?N(l):any}
   const e=this.titleOf(k==='flag'?this.setBy[x]:x);return e?{t:A('“{x}”那件事','what happened at “{x}”'),a:{x:e}}:any},
  /* stories that may come now. What follows from your own choices weighs most */
- stories(){return [...C.chains,...C.events,...(this.world?C.affairs||[]:[]).filter(e=>!e.realms||e.realms.includes(this.here))].filter(e=>!this.used[e.id]&&this.ready(e)&&!(this.map&&this.map.nodes.some(n=>n.ref===e.id&&!n.done)))},
+ stories(){return [...C.chains,...C.events,...(this.world?C.affairs||[]:[]).filter(e=>!e.realms||e.realms.includes(this.here))].filter(e=>!this.used[e.id]&&!(this.hurry&&hasKey(C.biomes,e.at)&&e.at!==this.here)&&this.ready(e)&&!(this.map&&this.map.nodes.some(n=>n.ref===e.id&&!n.done)))},
  pickStory(){let l=this.stories();if(!l.length){C.events.forEach(e=>{if(!e.when)delete this.used[e.id]});l=this.stories()}if(!l.length)l=C.events;
   const o={};l.forEach((e,i)=>{o[i]=this.deedConds(e).length?OPEN.consequence:e.when||e.realms?OPEN.special:OPEN.plain});return l[+this.wpick(o)]},
  /* remember what each of you did in a story, and how it went */
@@ -76,14 +76,16 @@ mix(Game.prototype,{
 
  /* ============ 3 scenes ============ */
  /* ex: need (who is there), cls (whose class story), main, late, first (a line before the scene), npc */
+ /* one written option for one player, or null while its condition is not met and it is a secret */
+ written(e,w,p,dcx,ow){const x=e.o[w],yes=!x[7]||this.hold(x[7],p);if(!yes&&!x[8])return null;const q=this.opt(p,x[0],x[1]+dcx,{t:x[2],a:ow,src:x,w});
+  if(x[7]){q.a=Object.assign({why:this.why(x[7])},ow);q.sub=yes?A('因为：{why}','Because of {why}'):A('还差：{why}','Needs {why}');if(yes)q.tag='when';else q.dis=q.lock=true}return q},
  phStory(e,k,ex){
   ex=Object.assign({need:[true,true]},ex);
   const far=this.world&&hasKey(C.biomes,e.at)&&e.at!==this.here?e.at:null;this.away=far;
   const own=ex.cls,mine=own>=0,solo=!(ex.need[0]&&ex.need[1]),re=this.react(e.c),lead=mine?this.P[own]:solo?this.P[ex.need[0]?0:1]:this.pick(this.P),dcx=re.dc+[-2,0,2][this.set.diff]+this.steep()+(ex.late?1:0)-(ex.easier?1:0);
   const opts=[0,1].map(i=>{
    if(!ex.need[i])return[];if(mine&&i!==own)return this.besides(i);const p=this.P[i],ar={me:{P:i},ally:{P:1-i}},ow=mine?{me:{P:own},ally:{P:1-own}}:ar,o=[],more=[];
-   e.o.forEach((x,w)=>{const yes=!x[7]||this.hold(x[7],p);if(!yes&&!x[8])return;const q=this.opt(p,x[0],x[1]+dcx,{t:x[2],a:ow,src:x,w});
-    if(x[7]){q.a=Object.assign({why:this.why(x[7])},ow);q.sub=yes?A('因为：{why}','Because of {why}'):A('还差：{why}','Needs {why}');if(yes)q.tag='when';else q.dis=q.lock=true}o.push(q)});
+   e.o.forEach((x,w)=>{const q=this.written(e,w,p,dcx,ow);if(q)o.push(q)});
    if(!ex.main)this.extraWays(e,p,ar,dcx,solo,i===own,more,!this.world||!!(e.won&&e.lost)); // the main story keeps to what was written for it, and your own words
    /* seven at most: the written ones, room to walk away, then what the dice bring */
    const leave=(!ex.main&&k!=='friend')||!o.some(x=>!x.dis);o.push(...this.shuffle(more).slice(0,Math.max(0,7-o.length-(leave?1:0))));
@@ -114,17 +116,17 @@ mix(Game.prototype,{
  do_story(c,ph){
   const e=ph.ev;this.away=ph.biome||null;this.open('story',e.t,e.a);this.cur=e.id;this.curE=e;this.curMain=!!ph.main;this.calm=!!ph.main||ph.cls>=0;this.sure_=!!ph.main||ph.cls>=0||!!ph.res;this.toldOut=0;if(ph.main)this.rep.main=1;if(ph.past)this.rep.past=1;if(ph.biome)this.rep.detour=1;
   const at=i=>!c[i]?{}:c[i].i===99?{tag:'own'}:ph.opts[i][c[i].i];if(ph.cls>=0)this.sceneOf(c,ph,at);else this.sceneBoth(c,ph,at);if(ph.main)this.mainPlayed(ph,this.result[e.id]==='won');if(ph.res)this.afterScene(ph.res);this.passing(ph.side);this.cur=null;this.curMain=this.calm=this.sure_=false;this.away=null;this.exp(ph.main?6:4)},
- remember(e,who,ok){const own=ok?e.won:e.lost;if(own&&who.length){this.tale[e.id]={t:own,a:{}};return}if(e.res){if(ok&&who.length)this.tale[e.id]={t:this.goodTurn(e.id),a:{w:who.length>1?{P:2}:{P:who[0]}}};return}if(e.r&&who.length)this.tale[e.id]={t:e.r[ok?0:1],a:{w:who.length>1?{P:2}:{P:who[0]}}}},
+ remember(e,who,ok,ws){const own=ok?e.won:e.lost;if(own&&who.length){this.tale[e.id]={t:own,a:{me:who.length>1?{P:2}:{P:who[0]}}};return}if(e.res){if(ok&&who.length)this.tale[e.id]={t:this.goodTurn(e.id),a:{w:who.length>1?{P:2}:{P:who[0]}}};return}const tx=this.rumour(e,ok,ws||[]);if(tx&&who.length)this.tale[e.id]={t:tx,a:{w:who.length>1?{P:2}:{P:who[0]}}}},
  sceneBoth(c,ph,at){
   const e=ph.ev,on=[0,1].filter(i=>c[i]),two=on.length>1,same=two&&at(0).w>=0&&at(0).w===at(1).w,away=i=>at(i).tag==='leave';
   if(two&&at(0).w>=0&&at(1).w>=0)this.dm(same?'same':'split');if(same){this.quest('meld');if(this.mode!=='versus')this.fx(this.P[0],'r+1')}
   if(on.every(away)){this.mark(e,'leave');this.note(e,on.length>1?2:on[0],'leave');this.say(this.once([A('你们绕了过去。身后的事自己慢慢了结了。','You walk around it. Behind you, the matter slowly settles itself.'),A('不是每件事都等着你们来管。脚步轻了一点。','Not everything is waiting for you to fix it. Your steps feel a little lighter.'),A('你们对看一眼，都没停。走出很远，才有人说：“其实……”没说完。','You look at each other, and neither of you stops. A long way on somebody says, “Actually...” and doesn’t finish.')],1));return}
   if(same&&this.mode!=='versus'){ // both try the same thing: help each other
    const rs=[0,1].map(i=>this.throwFor(i,c,ph));rs.forEach(r=>this.show(r));
-   const ok=rs[0].ok||rs[1].ok,win=rs[0].ok&&(!rs[1].ok||rs[0].d>=rs[1].d)?0:rs[1].ok?1:rs[0].d>=rs[1].d?0:1;this.mark(e,at(0).w,ok);this.note(e,2,at(0).w,ok);this.remember(e,on,ok);
+   const ok=rs[0].ok||rs[1].ok,win=rs[0].ok&&(!rs[1].ok||rs[0].d>=rs[1].d)?0:rs[1].ok?1:rs[0].d>=rs[1].d?0:1;this.mark(e,at(0).w,ok);this.note(e,2,at(0).w,ok);this.remember(e,on,ok,[at(0).w]);
    this.res(e,this.P[win],at(0).src,ok,rs[win].nat,{P:2});if(rs[0].ok&&rs[1].ok){this.from(A('{me}也出了力，分到了一份：','{me} did just as well, and gets a share:'),{me:{P:1-win}});this.fx(this.P[1-win],this.pick(['g+10','m+2','w+1','h+8']))}}
   else{ // throw first, then tell it: what happens to one must not change the other's odds
-   const rs=[0,1].map(i=>c[i]&&!away(i)?this.throwFor(i,c,ph):null),did=on.filter(i=>rs[i]),good=did.filter(i=>rs[i].ok);this.remember(e,good.length?good:did,good.length>0);
+   const rs=[0,1].map(i=>c[i]&&!away(i)?this.throwFor(i,c,ph):null),did=on.filter(i=>rs[i]),good=did.filter(i=>rs[i].ok);this.remember(e,good.length?good:did,good.length>0,(good.length?good:did).map(i=>at(i).w));
    on.filter(away).forEach(i=>{this.mark(e,'leave');this.note(e,i,'leave');this.say(this.once([A('{me}摆摆手，站到一边去了。','{me} waves it off and stands aside.'),A('{me}说这回不掺和，找了块石头坐下。','{me} would rather stay out of it this time, and finds a rock to sit on.'),A('{me}没吭声，在旁边看着。','{me} says nothing, and watches from the side.'),A('{me}替大家看包。','{me} minds the bags.')],1),{me:{P:i}})});
    const sab=did.filter(i=>at(i).tag==='sab'),work=did.filter(i=>at(i).tag!=='sab');sab.forEach(i=>this.tellAll(e,i,c,at(i),rs[i]));this.oneWay(e,c,at,rs,work)}
   this.maybeWild(this.P[two?this.int(0,1):on[0]])},
@@ -149,14 +151,19 @@ mix(Game.prototype,{
   else this.oneWay(e,c,at,rs,go(a)?[w,a]:[w],args,w);
   this.maybeWild(this.P[w])},
  /* one vote each; if you differ, the dice decide. Works for one player alone too */
- vote(c){if(!c[0]||!c[1])return(c[0]||c[1]).i;if(c[0].i===c[1].i){this.dm('same');this.fx(this.P[0],'r+1');return c[0].i}
-  this.dm('split');let a,b;do{a=this.int(1,20);b=this.int(1,20)}while(a===b);this.rep.lines.push({k:'versus',a,b});this.log(A('听{me}的。','{me}’s way it is.'),{me:{P:a>b?0:1}});return c[a>b?0:1].i},
+ vote(c,opts,short){if(!c[0]||!c[1])return(c[0]||c[1]).i;if(c[0].i===c[1].i){this.dm('same');this.fx(this.P[0],'r+1');return c[0].i}
+  this.dm('split');let a,b;do{a=this.int(1,20);b=this.int(1,20)}while(a===b);this.rep.lines.push({k:'versus',a,b});const w=a>b?0:1;if(opts)this.decided(w,opts[w][c[w].i],opts[1-w][c[1-w].i],short?A('{me}说“{x}”，{ally}说“{y}”。骰子听{me}的。','{me} says “{x}.” {ally} says “{y}.” The dice side with {me}.'):null,short);else this.log(A('听{me}的。','{me}’s way it is.'),{me:{P:w}});return c[w].i},
+ /* the two wanted different things and the dice chose w. x is what will be done, y what the other one had wanted. Nobody's choice disappears without a word */
+ decided(w,x,y,first,short){const q=o=>({t:this.inq(o.t).map(s=>s.replace(/[。.]$/,'')),a:o.a}),me={me:{P:w},ally:{P:1-w}};
+  this.say(first||A('你们想的不一样，骰子听{me}的：{x}','You want different things, and the dice side with {me}: {x}'),{...me,x:short?q(x):{t:x.t,a:x.a},y:q(y)},'q');if(short)return;
+  this.say(this.once(this.YIELD,1),{me:{P:1-w},ally:{P:w},y:q(y)},'also');this.rep.lines[this.rep.lines.length-1].p=1-w},
+ YIELD:[A('{me}本来想的是“{y}”，看了看骰子，点了点头。','{me} had “{y}” in mind, looks at the dice, and nods.'),A('{me}想的是“{y}”。没再争，这回先听{ally}的。','{me} would have gone for “{y}” but doesn’t argue, and lets {ally} go first.'),A('“{y}”，{me}把这主意收了起来，留着下回用。','{me} folds up “{y}” and keeps it for another time.'),A('{me}还惦记着“{y}”，可骰子说了算。','{me} is still thinking about “{y}” but the dice have spoken.')],
 
  /* ============ 4 main story ============ */
  phMain(){const l=this.shuffle(C.mains.filter(m=>this.hold(m.when))).slice(0,3);
   this.set_('main',{title:A('这一次，讲哪个故事？','Which story is it this time?'),art:'star',big:1,mains:l.map(m=>m.id),text:[{t:A('主持人把几本书推到桌子中间，封面朝上。你们各选一本；意见不合，由骰子裁定。','The host pushes a few books to the middle of the table, face up. Each of you picks one. If you differ, the dice decide.')}],
    opts:[0,1].map(()=>l.map(m=>({t:m.title,sub:m.hook,tagline:m.kind,main:m.id,ic:'star'})))})},
- do_main(c,ph){this.open('main',A('翻开书','The Book Opens'),'star');this.setMain(ph.mains[this.vote(c)])},
+ do_main(c,ph){this.open('main',A('翻开书','The Book Opens'),'star');this.setMain(ph.mains[this.vote(c,ph.opts)])},
  setMain(id){const m=C.mains.find(x=>x.id===id),v=m.villain,o=this.v,e=m.ends||{};this.main=id;
   const at=this.mainAt(0);if(at&&this.biomes[0]!==at){const j=this.biomes.indexOf(at);if(j>0)this.biomes[j]=this.biomes[0];this.biomes[0]=at}
   o.n=o.nm=v.name;o.t=v.trueName||o.t;['why','from','lie'].forEach(k=>{if(v[k])o[k]=v[k]});if(hasKey(C.elem,v.weak))o.weak=v.weak;
@@ -204,7 +211,7 @@ mix(Game.prototype,{
  danger(lv){const q=might(lv)/might(this.lvl);return q<.62?0:q<1.13?1:q<1.5?2:3},
  story(e,o){return this.add('story',Object.assign({ref:e.id,t:e.t,mark:this.deedConds(e).length?'rumour':'side'},o))},
  sceneNode(v){if(!this.map||this.left<=0||this.map.nodes.filter(n=>n.scene&&!n.done).length>1)return false;const by=v.by&&this.person(v.by)?this.person(v.by).n:null;this.story(v,{scene:v,open:true,isNew:true,mark:'side',asked:1,due:this.day+3});
-  this.later.unshift(()=>this.say(by?A('{n}托人捎话来：“{e}”那边，请你们去看看。','{n} sends word: would you look into “{e}”?'):A('有人捎话来，请你们去看看：“{e}”。','Somebody sends word, asking for you: “{e}.”'),{n:by,e:this.inq(v.t)},'q'));return true},
+  this.later.unshift(()=>this.say(by?A('{n}托人捎话来，请你们过去看看。地图上多了一处：{e}。','{n} sends word, and would like you to come and see. New on the map: {e}.'):A('有人捎话来，请你们过去看看。地图上多了一处：{e}。','Somebody sends word, and would like you to come and see. New on the map: {e}.'),{n:by,e:v.t},'q'));return true},
  /* a name for a place: the nation's own first, then anybody's, never twice in one act */
  placeName(k){const own=(this.nation().places||[]).filter(p=>p.k===k||(k==='lair'&&p.k==='ruin')||(k==='shop'&&p.k==='market')),used=this.map?this.map.nodes.map(n=>n.t&&n.t[1]):[],a=own.filter(p=>!used.includes(p.n[1]));if(a.length)return this.pick(a).n;const l=C.places&&C.places[k]||this.PLACES[k],z=l.filter(p=>!used.includes(p[1]));return this.pick(z.length?z:l)},
  /* what the nation says of a place of its own */
@@ -232,7 +239,7 @@ mix(Game.prototype,{
    return o});
   this.set_('map',{title:A('第 {d} 天，一共 {n} 天','Day {d} of {n}'),ta:{d:this.days-this.left+1,n:this.days},art:'map',map:this.mapView(0),solo:solo.map(n=>n.id),opts,
    clock:this.epic?{day:this.day,until:OPEN.clock[this.act],main:!!this.map.nodes.some(n=>n.k==='main'&&!n.done)}:null,
-   text:[{t:this.left<=2&&!this.mainDone&&!this.epic?this.once([A('日子不多了。“{m}”那件事，拖不过明天。','Not many days left. “{m}” won’t wait past tomorrow.'),A('能拖的都拖过了。“{m}”那件事，这两天就得去。','You’ve put off everything that can be put off. “{m}” has to be seen to, today or tomorrow.'),A('路上的人都在问：“{m}”那件事怎么样了？该去了。','People on the road keep asking how it’s going with “{m}.” It’s time.')],1):this.once([A('地图摊开，风压着一角。你们各指一处；意见不合，由骰子裁定。','The map lies open, one corner held down by the wind. Each of you points at a place. If you differ, the dice decide.')])||this.once(this.MAPS,1),a:{m:(this.mainOf()||{}).title||A('那件事','that business')}}]});l.forEach(n=>{n.told_=1});this.withTalk([this.mate&&this.mate.id,...this.toAsk().map(p=>p.id)])},
+   text:[{t:this.left<=2&&!this.mainDone&&!this.epic?this.once([A('日子不多了。“{m}”那件事，拖不过明天。','Not many days left. “{m}” won’t wait past tomorrow.'),A('能拖的都拖过了。“{m}”那件事，这两天就得去。','You’ve put off everything that can be put off. “{m}” has to be seen to, today or tomorrow.'),A('路上的人都在问：“那件事怎么样了？”该去了。','“How’s it going with that business of yours?” people on the road keep asking. It’s time.')],1):this.once([A('地图摊开，风压着一角。你们各指一处；意见不合，由骰子裁定。','The map lies open, one corner held down by the wind. Each of you points at a place. If you differ, the dice decide.')])||this.amb(this.MAPS,1),a:{m:(this.mainOf()||{}).title||A('那件事','that business')}}]});l.forEach(n=>{n.told_=1});this.withTalk([this.mate&&this.mate.id,...this.toAsk().map(p=>p.id)])},
  placeOpt(n,i){
   const v=this.look(n,i),d=n.id===this.map.at?1:n.k==='main'?Math.min(this.left,this.far(n)):this.far(n),due=v.clear&&n.due?n.due-this.day:99;
   const e=n.k==='story'?n.scene||this.evOf(n.ref):null,who=n.k==='friend'?C.cast[n.ref]:null,g=n.k==='main'?(n.ref==='beat'&&this.lead()&&this.lead().learned)||this.goal():null,fight=v.clear&&this.fights(n);
@@ -253,12 +260,12 @@ mix(Game.prototype,{
    else{this.dm('split');this.arrive(a,[0]);this.arrive(b,[1]);this.q.push(()=>{this.map.at=0;this.open('mini',A('碰头','Together Again'),'fire');this.say(A('天黑时你们在说好的地方碰头，抢着讲自己这一天。','At nightfall you meet where you said you would, both talking at once.'));this.fx(this.P[0],'r+1')})}
    return this.rhythm()}
   if(at(0).tag==='split'&&at(1).tag==='split'){this.dm('same');this.log(A('你们约好晚上碰头，各走各的。','You agree to meet at night, and go your own ways.'));this.q.unshift(()=>this.phApart(ph.solo));return}
-  let o;if(at(0).tag==='split'||at(1).tag==='split'){const i=at(0).tag==='split'?1:0;this.log(A('{me}不想分开走。那就一起。','{me} would rather not split up. Together, then.'),{me:{P:i}});o=at(i)}else o=ph.opts[0][this.vote(c)];
+  let o;if(at(0).tag==='split'||at(1).tag==='split'){const i=at(0).tag==='split'?1:0;this.log(A('{me}不想分开走。那就一起。','{me} would rather not split up. Together, then.'),{me:{P:i}});o=at(i)}else o=ph.opts[0][this.vote(c,ph.opts,1)];
   if(o.tag==='end'&&this.epic){this.left=0;this.endNow=true;return}
   if(o.tag==='end'){const n=this.left;this.left=0;this.endNow=true;this.say(A('你们把剩下的日子（{n} 天）用来休息，把每件东西都磨亮了一遍。','You spend the days left ({n}) resting, and polish everything you own.'),{n});this.P.forEach(p=>this.heal(p,R(p.max*Math.min(.5,.12*n))));return}
   this.travel(o.days,[o.to]);this.arrive(o.to,[0,1]);this.rhythm()},
  LONG:[A('路远，走了整整两天。','It’s a long way, and takes two whole days.'),A('这一趟走了两天。头天夜里，你们睡在路边。','Two days go on this one. You spend the night between them at the side of the road.'),A('地图上看着不远，走起来是两天。','It didn’t look far on the map. It takes two days.')],
- travel(n,to){this.going=to;this.node++;this.count++;this.moves++;this.fresh=0;this.map.nodes.forEach(x=>{x.isNew=false});if(n>1)this.say(this.once(this.LONG,1));if(this.later.length)this.later.shift()();this.pastLine();this.day+=n;this.left-=n;this.wear();this.lawOfLand();this.mateRoad();this.news();this.oldTale();
+ travel(n,to){this.going=to;this.node++;this.count++;this.moves++;this.fresh=0;this.map.nodes.forEach(x=>{x.isNew=false});if(n>1)this.say(this.amb(this.LONG,1));if(this.later.length)this.later.shift()();this.pastLine();this.day+=n;this.left-=n;this.wear();this.lawOfLand();this.mateRoad();this.news();this.oldTale();
   const shut=this.map.nodes.filter(x=>!x.open&&!x.done&&(x.k!=='story'||this.fresh<PLOT.fresh));if(shut.length&&this.ch(70)){const x=this.pick(shut);x.open=x.isNew=true;if(x.k==='story')this.fresh++}this.going=[]},
  /* where you stand, or are walking to right now: news must not take it away */
  held(n){return n.id===this.map.at||(this.going||[]).includes(n.id)},
@@ -301,13 +308,13 @@ mix(Game.prototype,{
  /* once for every journey: what ran out, what the world says, what your own choices send after you */
  news(){
   const m=this.map.nodes,l=m.filter(n=>n.open&&!n.done&&n.due&&n.due<this.day&&!this.held(n)),j=this.jobs.filter(q=>!q.done&&!q.lost&&q.due<this.day),key=x=>'news:'+(x.id||x.t[1]);
-  const w=(C.news||[]).filter(x=>!this.used[key(x)]&&this.hold(x.when)).sort((a,b)=>this.deedConds(b).length-this.deedConds(a).length),tell=w.length&&this.ch(55)?w[0]:null;
+  const w=(C.news||[]).filter(x=>!this.used[key(x)]&&this.hold(x.when)).sort((a,b)=>this.deedConds(b).length-this.deedConds(a).length),wf=w.filter(x=>this.away_(x.t)||this.suits(x.t)),tell=wf.length&&this.ch(55)?wf[0]:null;
   const c=m.filter(n=>n.mark==='rumour'&&n.k==='story'&&!n.done).length<2&&this.left>0?this.stories().filter(e=>this.deedConds(e).length):[],e=c.length&&this.fresh<PLOT.fresh&&this.ch(OPEN.word)?this.pick(c):null,far=this.worldTurn(),feast=this.feastToday(),sore=this.sore;this.sore=null;
   if(!l.some(n=>n.told_)&&!j.length&&!tell&&!e&&!far&&!feast&&!sore){l.forEach(n=>this.lapse(n,false));return}this.open('news',A('路上的消息','News From the Road'),'path');
   if(sore)this.say(...(sore.id?[A('{n}逢人就说：“那两个跟{e}打架的，是我捡回来的。还活着，还想再去。”','{n} is telling everyone, “Those two who took on {e}? I’m the one who picked them up. They’re alive. They want another go.”'),{n:this.person(sore.id).n,e:sore.e},'npc']:[A('有人认出了你们：“你们不是输给{e}的那两个吗？”对方请你们喝了碗汤。','Somebody recognises you. “Aren’t you the two who lost to {e}?” They buy you each a bowl of soup.'),{e:sore.e},'npc']));if(feast)feast();if(far)far();l.forEach(n=>this.lapse(n,true));
   j.forEach(q=>{q.lost=1;const b=C.board.find(x=>x.id===q.id);this.rep.lines.push({k:'job',id:q.id,s:2});m.forEach(n=>{if(n.job===q.id)n.done=true});this.say(b.late||A('“{j}”这份活等不到你们，被别人接走了，做得马马虎虎。','Nobody came for “{j},” so someone else took the job, and did it so-so.'),{j:b.t});this.fx(this.P[q.by],'m-1');this.kept(false,this.P[q.by])});
   if(tell){this.used[key(tell)]=1;this.tagged(tell,tell.t,{v:this.vn,a:{P:0},b:{P:1},w:{P:2}},'npc');if(tell.fx)this.fx(this.pick(this.P),tell.fx)}
-  if(e){this.fresh++;this.story(e,{open:true,isNew:true,due:this.day+4,risk:this.ch(30)});this.say(A('有人捎来口信：“{e}”。这和你们以前做过的事有关。','Somebody brings word: “{e}.” It has to do with something you once did.'),{e:this.inq(e.t)},'q')}},
+  if(e){this.fresh++;this.story(e,{open:true,isNew:true,due:this.day+4,risk:this.ch(30)});this.say(A('有人捎来口信，和你们以前做过的事有关。地图上多了一处：{e}。','Somebody brings word. It has to do with something you once did. New on the map: {e}.'),{e:e.t},'q')}},
 
  /* ============ 6 towns and jobs ============ */
  phTown(who){
@@ -318,7 +325,7 @@ mix(Game.prototype,{
    {ic:'arena',t:A('竞技场','The arena'),sub:A('打一场，赢名声和金币','One bout, for fame and gold'),...this.opt(p,C.classes[p.h.cls].main,12+st)},{ic:'tailor',t:A('裁缝铺','The tailor'),sub:A('花钱把一件装备升一级','Pay to raise one piece of gear a step')},{ic:'gate',t:A('城墙','The town wall'),sub:A('看看附近还有什么地方','See what else lies around here')},
    ...(this.nation().ruler&&this.regard(this.here)>=2&&!this.courted?[{ic:'court',t:A('求见{r}','Ask to see {r}'),a:{r:this.nation().ruler.n},sub:A('你们在这里说得上话','Your word counts for something here')}]:[])].map(o=>({...o,at:o.ic})));
   this.set_('town',{title:T.n,art:'town',town:T,text,side,opts,need:[0,1].map(i=>who.includes(i))});this.withTalk([this.mate&&this.mate.id,...this.toAsk().slice(0,1).map(p=>p.id)])},
- talk(k,a){const l=(C.townTalk&&C.townTalk[k]||[]).filter(t=>this.deeds.some(x=>!x.s)||!(t[0]+t[1]).includes('{rumor}')),t0=this.once(l);if(!t0)return;const ds=this.deeds.filter(x=>!x.s).slice(-8),d=ds.length?this.pick(ds):null;
+ talk(k,a){const l=(C.townTalk&&C.townTalk[k]||[]).filter(t=>this.deeds.some(x=>!x.s&&!x.n)||!(t[0]+t[1]).includes('{rumor}')),t0=this.amb(l);if(!t0)return;const ds=this.deeds.filter(x=>!x.s&&!x.n).slice(-8),d=ds.length?this.pick(ds):null;
   this.say(t0,{...a,rumor:d?{t:/“[^”]*\{rumor\}/.test(t0[0])?this.inq(d.r):d.r,a:{w:d.w.length>1?{P:2}:{P:d.w[0]}}}:'',town:this.town.n,v:this.vn},'npc')},
  reveal(n,mark){const l=this.shuffle(this.map.nodes.filter(x=>!x.done&&(!x.open||x.fog))).filter(x=>x.open||x.k!=='story'||++this.fresh<=PLOT.fresh).slice(0,n);l.forEach(x=>{if(!x.open)x.isNew=true;x.open=true;x.fog=false;if(mark&&!x.mark)x.mark=mark});return l.length},
  do_town(c,ph){
@@ -369,7 +376,7 @@ mix(Game.prototype,{
   if(lead&&!l.includes(lead)){if(this.epic)l.push(lead);else l[this.int(0,2)]=lead}const others=l.filter(b=>b!==lead),unseen=others.filter(b=>!this.visited.includes(b)),dark=unseen.length?l.indexOf(this.pick(unseen)):-1,old=new Set([...C.chains,...C.events].filter(e=>e.at&&!this.used[e.id]&&this.deedConds(e).length&&this.hold(e.when)&&(!e.need||this.flags[e.need])).map(e=>e.at));
   this.set_('realm',{title:A('往哪里去？','Where to Next?'),art:'map',big:1,realms:l,text:[this.epic?{t:A('世界地图铺满了整张桌子。第 {d} 天。你们各指一处；意见不合，由骰子裁定。','The map of the world covers the whole table. Day {d}. Each of you points at a nation. If you differ, the dice decide.'),a:{d:this.day}}:{t:A('地图摊在桌上，烛光只够照亮三个地方。你们各指一处；意见不合，由骰子裁定。','The map lies open, and the candle lights only three places. Each of you points at one. If you differ, the dice decide.')}],day:this.day,clock:this.epic?OPEN.clock[this.act]:null,
    opts:[0,1].map(()=>l.map((b,i)=>({t:C.biomes[b].n,mark:b===lead?'main':old.has(b)?'rumour':null,a:{s:(C.realm&&C.realm[b]&&C.realm[b].law)||C.biomes[b].l},sub:b===lead?A('主线的踪迹指向这里。{s}','The trail of the main story leads here. {s}'):i===dark?A('还没有人回来告诉我们，那里的法则是什么','Nobody has come back to tell what the law is there'):(C.realm&&C.realm[b]&&C.realm[b].law)||C.biomes[b].l,realm:b,hid:i===dark,ic:'path',rep:this.regard(b),been:this.visited.includes(b),rel:this.between(this.here0,b),price:R(100*this.priceOf(b))})).concat(this.epic&&this.leg&&this.act===2&&this.mainDone?[{t:A('不再绕路，去见{v}','No more roads. Go and face {v}'),a:{v:this.vn},sub:A('整个故事在那里收尾','The whole story ends there'),ic:'star',tag:'end',mark:'main'}]:[]))})},
- do_realm(c,ph){this.open('realm',ph.title,'map');const b=ph.realms[this.vote(c)];if(!b){this.goFinal=true;this.say(A('你们把地图卷起来，绑好。接下来的路不用看地图了。','You roll the map up and tie it. The rest of the way needs no map.'),{},'big');this.q.unshift(()=>this.actEnd());return}
+ do_realm(c,ph){this.open('realm',ph.title,'map');const b=ph.realms[this.vote(c,ph.opts,1)];if(!b){this.goFinal=true;this.say(A('你们把地图卷起来，绑好。接下来的路不用看地图了。','You roll the map up and tie it. The rest of the way needs no map.'),{},'big');this.q.unshift(()=>this.actEnd());return}
   if(this.epic){this.day++;if(this.leg)this.q.push(()=>this.actCard())}this.biomes[this.act]=b;this.say(A('你们把地图折好，朝【{b}】走去。','You fold the map and set out for {b}.'),{b:C.biomes[b].n},'ok')},
 
  /* ============ 7 people ============ */
@@ -380,7 +387,7 @@ mix(Game.prototype,{
   const x=[...this.shuffle(go).slice(0,2),...this.shuffle(nu)].slice(0,3);
   this.set_('whom',{title:A('想和谁说话？','Whom to Talk To?'),art:'tavern',folk:x,need:[0,1].map(i=>who.includes(i)),text:[{t:this.once([A('这里不止一个有意思的人。先找谁？','There’s more than one interesting person here. Who comes first?'),A('好几个人都抬头看你们。先过去跟谁坐？','Several people look up at you. Whose table first?')],1)}],
    opts:[0,1].map(()=>x.map(k=>({t:this.cast[k]?C.cast[k].n:C.cast[k].q,sub:this.cast[k]?A('认识的人，好像有事相求','Someone you know, with a favour to ask'):A('没见过的人','Nobody you’ve met'),npc:k,ic:'friend'})))})},
- do_whom(c,ph){this.open('mini',ph.title,'tavern');const k=ph.folk[this.vote(c)],who=[0,1].filter(i=>c[i]),n=C.cast[k];this.log(A('先找的是：{n}。','First to talk to: {n}.'),{n:this.cast[k]?n.n:n.q});this.q.unshift(()=>this.meet(k,who))},
+ do_whom(c,ph){this.open('mini',ph.title,'tavern');const k=ph.folk[this.vote(c,ph.opts,1)],who=[0,1].filter(i=>c[i]),n=C.cast[k];this.log(A('先找的是：{n}。','First to talk to: {n}.'),{n:this.cast[k]?n.n:n.q});this.q.unshift(()=>this.meet(k,who))},
  get known(){return Object.keys(this.cast).filter(k=>this.cast[k].s).map(k=>({id:k,s:this.cast[k].s,done:!!this.cast[k].done,heard:this.cast[k].s===3}))},
 
  /* ============ 8 class stories and paths ============ */

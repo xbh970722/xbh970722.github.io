@@ -15,7 +15,7 @@
 <script>
 /* The one place that knows the build and the files. `node stamp.js` writes a new BUILD whenever a file has changed; the address of
    every file carries it, so a phone never mixes old and new files. The home screen needs only `first`; the rest comes behind it. */
-const BUILD='73eb9929';
+const BUILD='32a06a8c';
 const LOAD=(()=>{
  const first=['content.js','net.js','app.js'],art=['art.js'],rest=['events.js','story.js','more.js','world.js','people.js','engine.js','open.js','nations.js','folk.js','plot.js','past.js']; // in this order
  const KB={'art.js':169,'events.js':23,'story.js':16,'more.js':72,'world.js':347,'people.js':585,'engine.js':42,'open.js':23,'nations.js':8,'folk.js':9,'plot.js':6,'past.js':5},all=Object.values(KB).reduce((a,b)=>a+b); // size on the way, for the progress line
