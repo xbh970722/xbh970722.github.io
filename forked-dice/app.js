@@ -288,7 +288,7 @@ function tryStart(){ // both phones reach the same answer on their own
  const back=S.back||[],theirs=S.peer.picks,picks=S.me===0?[back,theirs]:[theirs,back];S.back=null;S.stamp=Date.now();
  deal(S.set,S.heroes,picks,back.length?[1e6,1e6]:null);if(back.length){S.seen=S.seen.map(n=>Math.max(0,n-1));S.again=back.length>3}
  closeSheet();save();send()}
-const here=seat=>{const age=S.net.peers[seat];return typeof age==='number'&&age<25000};
+const here=seat=>{const age=S.net.peers[seat];return typeof age==='number'&&age<(seat===3?60000:25000)}; // the live host is silent while it writes
 
 /* the live host: an optional third seat */
 function cleanHost(st){const str=(x,n)=>typeof x==='string'?cut(x,n):'',pr=(x,n)=>Array.isArray(x)&&x.length>=2?[str(x[0],n),str(x[1],n)]:null;
@@ -301,7 +301,7 @@ function ownWords(i,x,f){ // own idea: ask the live host first, if there is one
  x=cut(x,60).trim();if(!x||!waits(i))return;
  if(!hostHere()||S.g.phase.k==='fire'){pick(i,{i:99,x,f:f?1:0});return}
  S.askC=(S.askC||0)+1;S.ask={c:S.askC,x,f:f?1:0,i};send();closeSheet();render();
- S.askT=setTimeout(()=>askDone(null),25000);hostAnswer()}
+ S.askT=setTimeout(()=>askDone(null),45000);hostAnswer()}
 function hostAnswer(){const a=S.ask,r=S.ai&&S.ai.ans;if(a&&r&&r.p===a.i&&r.c===a.c)askDone(r.j)}
 function askDone(j){clearTimeout(S.askT);const a=S.ask;if(!a)return;S.ask=null;const p={i:99,x:a.x};if(a.f)p.f=1;if(j&&typeof j==='object')p.j=j;pick(a.i,p)}
 
