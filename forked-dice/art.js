@@ -627,6 +627,7 @@ const figure = (hero, vis, opt) => {
   else R1 = wings + tail + cape + armBack + wepBack + g(hd.B, HX) + (lute ? '' : armSvg(1, hR, eR)) + bodyAll + neck + sash + (lute ? wep + armSvg(1, hR, eR) + armSvg(-1, hL, eL) : handL) + (over && !ak ? over : over ? '' : '') + (L.fe ? L.fe() : '') + (L.st ? L.st() : '') + pads + beads + trk + scarf + g(face, HX);
   if (over && ak && !L.fe && !L.st && !back) R1 = R1.replace(pads + beads + trk + scarf, over + pads + beads + trk + scarf);
   const lift = (Z.bloom ? 28 : 0) + (lvl >= 8 ? 22 : 0) + (Z.halo ? 14 : 0), room = (foot - 3) / (foot - hy - ht + lift);
+  if (pat) R1 = `<defs>${pat}</defs>` + R1;
   const sc = Math.min(Z.giant ? 1.13 : Z.tiny || Z.young ? .66 : 1, room);
   let inner = R1;
   if (mood === 'hurt') inner = g(inner, `rotate(-5 ${cx} ${foot})`);

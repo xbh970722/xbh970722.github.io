@@ -107,7 +107,7 @@ const stWords=st=>Object.keys(ST).filter(k=>st&&st[k]>0).map(k=>k==='fz'||k==='c
 /* what a clue says: the villain's five secrets */
 function clueText(id){const v=S.g.v,n=v.nm;
  if(id==='name')return tx(['它的真名是{t}。','Its true name is {t}.'],{t:v.t});
- if(id==='weak')return tx(['它怕【{e}】。','It can’t stand {e}.'],{e:C.elem[v.weak].n});
+ if(id==='weak')return tx(['它怕【{e}】。','It can’t stand {e}.'],{e:C.elem[v.weak].slice(0,2)});
  const x=v[id];return x?tx(['{n}{x}。','{n} {x}.'],{n,x}):''}
 
 /* ================= 3 the table ================= */
