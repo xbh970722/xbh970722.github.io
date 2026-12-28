@@ -197,7 +197,7 @@ table{width:100%;border-collapse:collapse}th{font-size:14px;color:var(--dim);fon
 <section class="screen tabbed pg" id="you" hidden><div class="sky"></div><div class="wrap me" id="yMe"></div>
   <div class="sheet"><div class="wrap"><h2>Skies</h2><div class="skies" id="ySkies"></div>
   <h2>Players</h2><div class="pl" id="yPl"></div><button class="btn alt" data-a="add" style="margin-top:12px"><svg class="i"><use href="#i-plus"/></svg>Add a player</button>
-  <h2>Settings</h2><div id="ySet"></div><h2>Backup</h2><p class="note" id="ySync" style="margin-bottom:12px"></p><div style="display:flex;gap:10px"><button class="btn alt" data-a="backup">Copy backup</button><button class="btn alt" data-a="askrestore">Restore</button></div></div></div></section>
+  <h2>Settings</h2><div id="ySet"></div><h2>Backup</h2><p class="note" id="ySync" style="margin-bottom:12px"></p><div id="yBk" style="margin-bottom:12px"></div><div style="display:flex;gap:10px"><button class="btn alt" data-a="backup">Copy backup</button><button class="btn alt" data-a="askrestore">Restore</button></div></div></div></section>
 
 <style>
 /* first visit */
@@ -363,6 +363,44 @@ function deal(l,seed){const r=rng(seed),b=BANK[l],q=b.substr(81*(r()*b.length/81
 function solve(s){const g=[...s].map(Number),R=Array(9).fill(0),C=Array(9).fill(0),X=Array(9).fill(0);g.forEach((v,i)=>{if(v){const m=1<<v;R[i/9|0]|=m;C[i%9]|=m;X[box(i)]|=m}});
  const go=()=>{let at=-1,n=10,mm=0;for(let i=0;i<81;i++)if(!g[i]){const m=1022&~(R[i/9|0]|C[i%9]|X[box(i)]);let k=0;for(let t=m;t;t&=t-1)k++;if(k<n){n=k;at=i;mm=m;if(k<2)break}}if(at<0)return true;for(let v=1;v<10;v++)if(mm>>v&1){const m=1<<v;g[at]=v;R[at/9|0]|=m;C[at%9]|=m;X[box(at)]|=m;if(go())return true;g[at]=0;R[at/9|0]^=m;C[at%9]^=m;X[box(at)]^=m}return false};go();return g.join('')}
 
+/* makes new puzzles on the phone, in a worker, so play never waits. Each has one solution and is graded by the hardest step it needs */
+function maker(){
+ const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n},mix=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1),t=a[i];a[i]=a[j];a[j]=t}return a};
+ const bx=i=>(i/27|0)*3+(i%9/3|0),PC=new Uint8Array(512);for(let i=1;i<512;i++)PC[i]=PC[i>>1]+(i&1);const LB=m=>31-Math.clz32(m&-m);
+ const U=[];for(let k=0;k<3;k++)for(let i=0;i<9;i++)U.push(Array.from({length:9},(_,j)=>k==0?i*9+j:k==1?j*9+i:((i/3|0)*3+(j/3|0))*9+(i%3)*3+j%3));
+ const see=new Uint8Array(6561),PE=[],UO=[];for(let c=0;c<81;c++){PE[c]=[];UO[c]=[c/9|0,9+c%9,18+bx(c)];for(let d=0;d<81;d++)if(c!=d&&((c/9|0)==(d/9|0)||c%9==d%9||bx(c)==bx(d))){PE[c].push(d);see[c*81+d]=1}}
+ let g,R,C,B,cnt,lim,out;
+ function rec(ran){let at=-1,bn=10,bm=0;for(let i=0;i<81;i++)if(!g[i]){const m=511&~(R[i/9|0]|C[i%9]|B[bx(i)]),n=PC[m];if(!n)return;if(n<bn){bn=n;at=i;bm=m;if(n==1)break}}
+  if(at<0){cnt++;out=g.slice();return}let ds=[];for(let m=bm;m;m&=m-1)ds.push(LB(m));if(ran)mix(ds);const r=at/9|0,c=at%9,b=bx(at);
+  for(const d of ds){const t=1<<d;g[at]=d+1;R[r]|=t;C[c]|=t;B[b]|=t;rec(ran);g[at]=0;R[r]&=~t;C[c]&=~t;B[b]&=~t;if(cnt>=lim)return}}
+ function count(p,l,ran){g=Uint8Array.from(p);R=new Uint16Array(9);C=new Uint16Array(9);B=new Uint16Array(9);for(let i=0;i<81;i++)if(g[i]){const t=1<<g[i]-1;R[i/9|0]|=t;C[i%9]|=t;B[bx(i)]|=t}cnt=0;lim=l;rec(ran);return cnt}
+ const SUB=[];for(let n=0;n<=4;n++)SUB[n]=[...Array(512).keys()].filter(s=>PC[s]==n);
+ function grade(p){const G=new Uint8Array(81),k=new Uint16Array(81).fill(511);let left=81;
+  const set=(i,d)=>{G[i]=d+1;k[i]=0;left--;for(const q of PE[i])k[q]&=~(1<<d)},el=(c,m)=>k[c]&m?(k[c]&=~m,true):false;for(let i=0;i<81;i++)if(p[i])set(i,p[i]-1);
+  const hid=(a,b)=>{for(let u=a;u<b;u++)for(let d=0;d<9;d++){let n=0,w=0;for(const c of U[u])if(k[c]>>d&1){n++;w=c}if(n==1){set(w,d);return true}}return false};
+  const naked=()=>{for(let i=0;i<81;i++)if(!G[i]&&PC[k[i]]==1){set(i,LB(k[i]));return true}return false};
+  const locked=()=>{for(let a=0;a<27;a++)for(let d=0;d<9;d++){const w=[];for(const c of U[a])if(k[c]>>d&1)w.push(c);if(w.length<2||w.length>3)continue;for(const b of UO[w[0]])if(b!=a&&(a<18)!=(b<18)&&w.every(c=>UO[c].includes(b))){let ch=false;for(const c of U[b])if(!w.includes(c)&&el(c,1<<d))ch=true;if(ch)return true}}return false};
+  const nsub=n=>{for(const u of U){const e=u.filter(c=>!G[c]),E=e.length;if(E<=n)continue;for(const s of SUB[n]){if(s>>E)break;let m=0;for(let j=0;j<E;j++)if(s>>j&1)m|=k[e[j]];if(PC[m]!=n)continue;let ch=false;for(let j=0;j<E;j++)if(!(s>>j&1)&&el(e[j],m))ch=true;if(ch)return true}}return false};
+  const hsub=n=>{for(const u of U){let ds=0;for(const c of u)ds|=k[c];if(PC[ds]<=n)continue;for(const s of SUB[n]){if((s&ds)!=s)continue;const w=u.filter(c=>k[c]&s);if(w.length!=n)continue;let ch=false;for(const c of w)if(el(c,511&~s))ch=true;if(ch)return true}}return false};
+  const fish=n=>{for(let d=0;d<9;d++)for(let o=0;o<2;o++){const ln=Array(9).fill(0),at=(i,j)=>o?j*9+i:i*9+j;for(let i=0;i<9;i++)for(let j=0;j<9;j++)if(k[at(i,j)]>>d&1)ln[i]|=1<<j;for(const s of SUB[n]){let m=0,ok=true;for(let i=0;i<9;i++)if(s>>i&1){if(PC[ln[i]]<2)ok=false;m|=ln[i]}if(!ok||PC[m]!=n)continue;let ch=false;for(let i=0;i<9;i++)if(!(s>>i&1))for(let j=0;j<9;j++)if(m>>j&1&&el(at(i,j),1<<d))ch=true;if(ch)return true}}return false};
+  const wing=()=>{for(let q=0;q<81;q++){const n=PC[k[q]];if(n!=2&&n!=3)continue;const two=PE[q].filter(c=>PC[k[c]]==2);for(const a of two)for(const b of two)if(b>a&&k[a]!=k[b]){const z=k[a]&k[b];if(PC[z]!=1)continue;if(n==2&&(k[q]&z||k[q]!=((k[a]|k[b])&~z)))continue;if(n==3&&k[q]!=(k[a]|k[b]))continue;let ch=false;for(let c=0;c<81;c++)if(see[c*81+a]&&see[c*81+b]&&(n==2?c!=q:see[c*81+q])&&el(c,z))ch=true;if(ch)return true}}return false};
+  const color=()=>{for(let d=0;d<9;d++){const col=new Int16Array(81),adj=Array.from({length:81},()=>[]);let id=0;for(const u of U){const w=u.filter(c=>k[c]>>d&1);if(w.length==2){adj[w[0]].push(w[1]);adj[w[1]].push(w[0])}}
+   for(let s=0;s<81;s++)if(!col[s]&&adj[s].length){id++;const q=[s];col[s]=id*2;for(let h=0;h<q.length;h++)for(const t of adj[q[h]])if(!col[t]){col[t]=col[q[h]]^1;q.push(t)}
+    for(const x of q)for(const y of q)if(x<y&&see[x*81+y]&&col[x]==col[y]){let ch=false;for(const z of q)if(col[z]==col[x]&&el(z,1<<d))ch=true;if(ch)return true}
+    for(let c=0;c<81;c++)if(k[c]>>d&1&&!(col[c]&&col[c]>>1==id)){let A=false,Z=false;for(const x of q)if(see[c*81+x]){if(col[x]&1)A=true;else Z=true}if(A&&Z&&el(c,1<<d))return true}}}return false};
+  let t=0,st=0,ls=0;while(left){if(hid(18,27))continue;if(hid(0,18)||naked()){ls++;t=Math.max(t,1);continue}st++;if(locked()||nsub(2)){t=Math.max(t,2);continue}if(hsub(2)||nsub(3)||hsub(3)||nsub(4)||fish(2)){t=Math.max(t,3);continue}if(wing()||fish(3)||color()){t=Math.max(t,4);continue}return null}return{t,st,ls,G}}
+ const TWIN=[i=>80-i,i=>(i/9|0)*9+8-i%9,i=>i%9*9+(i/9|0),i=>i];
+ function make(l){for(;;){count(new Uint8Array(81),1,true);const f=out,p=f.slice(),stop=l==0?38+rnd(4):l==1?33+rnd(4):0,tw=TWIN[rnd(4)];let n=81;
+  for(const i of mix([...Array(81).keys()])){if(n<=stop)break;const j=tw(i);if(!p[i])continue;const a=p[i],b=p[j];p[i]=0;p[j]=0;if(count(p,2)!=1){p[i]=a;p[j]=b}else n-=i==j?1:2}
+  const r=grade(p);if(!r||r.G.some((v,i)=>v!=f[i]))continue;const {t,st,ls}=r;if(l==0?t<2&&ls<=2:l==1?t<2:l==2?t<2&&n>=25&&n<=31:t==l-1&&st>=l-1)return p.join('')}}
+ onmessage=e=>postMessage({l:e.data,p:make(e.data)});
+ return make}
+let pool=ls.get('pool')||{},wk=null,mk=false;
+const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0];
+function brew(){if(wk===false||mk)return;const l=[0,1,2,3,4,5].sort((a,b)=>(pool[a]?.length||0)-(pool[b]?.length||0))[0];if((pool[l]?.length||0)>=2){wk?.terminate();wk=null;return}
+ try{if(!wk){const u=URL.createObjectURL(new Blob(['('+maker+')()'],{type:'text/javascript'}));wk=new Worker(u);wk.onerror=()=>{wk=false;mk=false};wk.onmessage=e=>{mk=false;const {l,p}=e.data;(pool[l]??=[]).push(p);ls.set('pool',pool);brew()}}mk=true;wk.postMessage(l)}catch{wk=false;mk=false}}
+function take(l){const p=pool[l]?.shift();ls.set('pool',pool);setTimeout(brew,1500);return /^\d{81}$/.test(p)?p:deal(l,seed())}
+
 /* ---------- sound ---------- */
 let ac;const PENTA=[0,2,4,7,9];
 const wake=()=>{if(!P?.set.snd)return;try{ac??=new (window.AudioContext||webkitAudioContext);if(ac.state!='running')ac.resume().catch(()=>{})}catch{}};
@@ -379,7 +417,7 @@ const keys=$$('#keys button');
 let G0=null,sel=-1,pin=0,noteOn=false,hist=[],t0=0,run=false,hz=null,tip=null,saveT=0;
 const enc=G=>({id:G.id,l:G.l,d:G.d||'',o:G.o?1:0,s:G.s?1:0,g:G.giv,v:G.val.join(''),nt:G.nt.some(x=>x)?G.nt.map(x=>x?x.toString(36):'').join(','):'',t:Math.round(G.t),m:G.m,h:G.h,n:G.n,ch:G.ch,mc:G.mc,sc:G.sc,aw:G.aw.join(''),u:Date.now()});
 const dec=c=>({id:c.id,l:c.l,d:c.d,o:c.o,s:c.s,giv:c.g,sol:solve(c.g),val:[...c.v].map(Number),nt:c.nt?c.nt.split(',').map(x=>x?parseInt(x,36):0):Array(81).fill(0),t:c.t,m:c.m,h:c.h,n:c.n,ch:c.ch,mc:c.mc,sc:c.sc,aw:[...c.aw].map(Number)});
-const fresh=(l,d)=>{const g=deal(l,d?hash('daybreak-'+d):Math.random()*4294967296>>>0);return dec({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),l,d:d||'',o:d&&d==ymd(new Date)?1:0,s:P.set.strict?1:0,g,v:g,nt:'',t:0,m:0,h:0,n:0,ch:0,mc:0,sc:0,aw:'0'.repeat(81)})};
+const fresh=(l,d)=>{const g=d?deal(l,hash('daybreak-'+d)):take(l);return dec({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),l,d:d||'',o:d&&d==ymd(new Date)?1:0,s:P.set.strict?1:0,g,v:g,nt:'',t:0,m:0,h:0,n:0,ch:0,mc:0,sc:0,aw:'0'.repeat(81)})};
 const elapsed=()=>G0?G0.t+(run?performance.now()-t0:0):0;
 const ok=i=>G0.val[i]&&G0.val[i]==+G0.sol[i];
 const filled=G=>{let a=0,b=0;for(let i=0;i<81;i++)if(G.giv[i]=='0'){b++;if(G.val[i]==+G.sol[i])a++}return b?a/b:1};
@@ -434,20 +472,24 @@ function hint(){const G=G0;if(!run||G.over)return;if(tip)return;const k=cand();l
  const cost=Math.min(G.sc,Math.round(10*LV[G.l].k));G.h++;G.sc-=cost;G.ch=0;G.aw[r.c]=1;if(G.val[r.c]&&!ok(r.c)){mark([r.c]);G.val[r.c]=0}sel=r.c;if(P.set.pin)pin=r.d;hz=new Set(r.z);tip=r;noteOn=false;$('#tip p').textContent=msg+(cost?` (${cost} points)`:'');$('#tip button').textContent='Place '+r.d;$('#tip').hidden=false;tone(700,0,.12,.08);tone(880,.09,.16,.08);tools();paint();status();soon()}
 function closeTip(){hz=null;tip=null;$('#tip').hidden=true}
 
-function finish(won){const G=G0;stopRun();G.over=true;clearTimeout(saveT);saveT=0;const k=LV[G.l].k,t=Math.max(1,Math.floor(G.t/1000)),before=sum(P);
+const copyBk=()=>navigator.clipboard.writeText(packed()).then(()=>ls.set('bk',Date.now()));
+const autoBk=()=>{if(G0?.over&&P.set.cp)try{copyBk().then(()=>toast('Backup copied. Paste it into Notes to keep it.'),()=>{})}catch{}};
+function finish(won){if(won)try{navigator.storage?.persist?.().catch(()=>{})}catch{}
+ const G=G0;stopRun();G.over=true;clearTimeout(saveT);saveT=0;const k=LV[G.l].k,t=Math.max(1,Math.floor(G.t/1000)),before=sum(P);
  const L=[['Digits and lines',G.sc]];if(won){L.push(['Puzzle solved',Math.round(50*k)]);const q=Math.round(100*k*Math.max(0,1-t/(2*LV[G.l].par)));if(q)L.push(['Speed',q]);if(!G.m)L.push(['No mistakes',Math.round(50*k)]);if(!G.h)L.push(['No hints',Math.round(25*k)]);let s=L.reduce((a,x)=>a+x[1],0);if(G.d&&G.o){const q=Math.round(s*.5);L.push(['Daily bonus',q]);s+=q}if(G.s)L.push(['Three strikes on',Math.round(s*.25)])}
  const p=won?L.reduce((a,x)=>a+x[1],0):Math.round(G.sc/4);P.g.push({i:G.id,e:Date.now(),l:G.l,t,p,m:G.m,h:G.h,n:G.n,c:G.mc,w:won?1:0,...(G.d?{d:G.d,o:G.o}:{}),...(G.s?{s:1}:{})});
  P.cur[G.d?'d':'a']=null;const got=award(P),after=sum(P);keep(P);later(300);
  if(won){wave([...Array(81).keys()],sel>=0?sel:40);[0,2,4,5,7,9].forEach((n,i)=>tone(note(n+3),.1+i*.09,.5,.12));setTimeout(()=>result(G,L,p,t,got,before,after),calm()?0:950)}else{tone(130,0,.5,.16,'sine');setTimeout(()=>lost(G,p),500)}}
 function stopRun(){if(run){G0.t+=performance.now()-t0;run=false}}
 const stage=()=>`<div class="wsky"><div class="sky"><div class="st"></div><div class="d"></div><div class="y"></div><div class="sun"></div>${HILLS}</div></div>`;
-function result(G,L,p,t,got,b,a){const nu=UNLOCK.filter(x=>b.pts<x.p&&a.pts>=x.p),rb=rank(b.pts),ra=rank(a.pts),rec=b.best[G.l]&&t<b.best[G.l],bon=got.reduce((s,x)=>s+x.bonus,0),nx=UNLOCK.find(x=>x.p>a.pts);
+function result(G,L,p,t,got,b,a){const nu=UNLOCK.filter(x=>b.pts<x.p&&a.pts>=x.p),rb=rank(b.pts),ra=rank(a.pts),rec=b.best[G.l]&&t<b.best[G.l],bon=got.reduce((s,x)=>s+x.bonus,0),nx=UNLOCK.find(x=>x.p>a.pts),due=!P.set.cp&&sync.state!='account'&&a.n>=5&&Date.now()-(ls.get('bk')||0)>6048e5;
  ask(`${stage()}<div class="in"><h2 id="dT">${rec?'New best time':G.m?'Solved':'Solved without a slip'}</h2><p class="note" style="font-size:17px">${G.d?'Daily challenge, ':''}${LV[G.l].n} in <b>${clock(t)}</b>${rec?`, ${clock(b.best[G.l]-t)} faster than before`:''}</p>
  <div><span class="big" id="cnt">+${fmt(p)}</span> <b style="font-size:20px">points</b></div><div class="brk">${L.map(x=>`<span>${x[0]}</span><span>${fmt(x[1])}</span>`).join('')}${bon?`<span>Badge bonus</span><span>${fmt(bon)}</span>`:''}</div>
  ${ra.i>rb.i?`<div class="got"><i class="sq">${ic('up')}</i><span><b>You are now a ${ra.n}</b><small>${fmt(a.pts)} points in total</small></span></div>`:''}
  ${got.map(x=>`<div class="got">${medal(x,1)}<span><b>${x.n}</b><small>${x.d}. +${x.bonus} points</small></span></div>`).join('')}
  ${nu.map(x=>`<div class="got">${x.k=='av'?av(x.i):`<i class="sq">${ic(x.k=='lv'?'flag':'sun')}</i>`}<span><b>${x.n} unlocked</b><small>${x.k=='lv'?'Find it on the mountain':'Switch to it on the You tab'}</small></span></div>`).join('')}
  ${nx?`<p class="note">Next unlock: ${nx.n}, ${fmt(nx.p-a.pts)} points to go.</p>`:''}
+ ${due?'<button class="btn alt" id="bkWin" data-a="bkwin">Copy a backup of your records</button>':''}
  <button class="btn" data-a="${G.d?'home':'again:'+G.l}">${G.d?'Back to the mountain':'Play another '+LV[G.l].n}</button>${G.d?'':'<button class="btn txt" data-a="home">Back to the mountain</button>'}</div><canvas id="fx"></canvas>`,true);
  if(!calm()){const e=$('#cnt'),s=performance.now(),f=n=>{const q=Math.min(1,(n-s)/900);if(!e.isConnected)return;e.textContent='+'+fmt(p*(1-(1-q)**3));if(q<1)requestAnimationFrame(f)};requestAnimationFrame(f);setTimeout(confetti,280)}}
 function lost(G,p){ask(`<div class="in"><h2>Three strikes</h2><p class="note" style="font-size:17px">This ${LV[G.l].n} puzzle got away. You keep ${plural(p,'point')} from the digits you placed.</p><button class="btn" data-a="${G.d?'day:'+G.d:'retry'}">Try the same puzzle again</button><button class="btn txt" data-a="home">Back to the mountain</button></div>`,true)}
@@ -487,10 +529,11 @@ history(){const s=sum(P),t=s.time/3600;$('#hSub').textContent=s.n?`${plural(s.n,
 you(){const s=sum(P),r=rank(s.pts),nx=UNLOCK.find(x=>x.p>s.pts);$('#yMe').innerHTML=`<button data-a="edit:${P.id}" aria-label="Change name or picture">${av(P.av)}</button><div><h1>${esc(P.name)}</h1><p>${r.n}, ${fmt(s.pts)} points</p><div class="bar"><i style="width:${Math.max(3,r.f*100)}%"></i></div><p style="font-size:15px;font-weight:500">${r.next?`${fmt(r.next[1]-s.pts)} to ${r.next[0]}.`:'Top rank reached.'} ${nx?`Next unlock: ${nx.n} at ${fmt(nx.p)}.`:''}</p></div>`;
  $('#ySkies').innerHTML=SKY.map(k=>{const c=k[3].split(' '),lk=s.pts<k[2],on=P.th==k[0];return `<button data-a="sky:${k[0]}" class="${on?'on':''}" aria-pressed="${on}"><svg viewBox="0 0 126 150" preserveAspectRatio="none"><defs><linearGradient id="s-${k[0]}" x2="0" y2="1"><stop stop-color="${c[2]}"/><stop offset=".6" stop-color="${c[3]}"/><stop offset="1" stop-color="${c[4]}"/></linearGradient></defs><path fill="url(#s-${k[0]})" d="M0 0h126v150H0z"/><circle cx="82" cy="72" r="20" fill="${c[12]}"/><path fill="${c[7]}" d="M0 150V92l30-22 24 16 34-30 38 34v60z"/><path fill="${c[8]}" d="M0 150v-40l40-20 36 22 50-24v62z"/><path fill="${c[10]}" d="M0 150v-26c40-10 80 6 126-6v32z"/>${lk?`<path fill="${c[10]}" opacity=".45" d="M0 0h126v150H0z"/><g transform="translate(45 50) scale(1.500)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON.lock}"/></g>`:''}</svg>${k[1]}<small>${lk?fmt(k[2])+' points':on?'In use':'Unlocked'}</small></button>`}).join('');
  $('#yPl').innerHTML=live().map(p=>[p,sum(p)]).sort((a,b)=>b[1].pts-a[1].pts).map(([p,q])=>`<div class="row"><button class="pk" data-a="use:${p.id}">${av(p.av)}<span><b>${esc(p.name)}${p.id==P.id?' (playing now)':''}</b><small>${fmt(q.pts)} points, ${plural(q.n,'puzzle')}</small></span></button><button class="ed" data-a="edit:${p.id}" aria-label="Edit ${esc(p.name)}">${ic('pen')}</button></div>`).join('');
- $('#ySet').innerHTML=settings();syncLine()},
+ $('#ySet').innerHTML=settings();$('#yBk').innerHTML=bkRow();syncLine()},
 game(){}};
 const syncLine=()=>{$('#ySync').textContent=sync.state=='account'?'Saved to your Claude account, so your players and games follow you to other devices.':sync.state=='retry'?'Saved on this device. Trying again to save to your account.':'Saved on this device only. Copy a backup to move your players to another phone, or to keep a spare.'};
 const settings=()=>[['snd','Sound','Notes climb as your chain grows'],['strict','Three strikes','New games end at three mistakes. A win pays 25% more']].map(([k,n,d])=>`<button class="row" role="switch" aria-checked="${!!P.set[k]}" data-a="set:${k}"><span><b>${n}</b><small>${d}</small></span><i class="sw"></i></button>`).join('')+`<div class="row"><span class="gr"><b>Board</b></span><div class="seg">${[['auto','Auto'],['light','Light'],['dark','Dark']].map(([k,n])=>`<button data-a="mode:${k}" aria-pressed="${P.set.mode==k}">${n}</button>`).join('')}</div></div>`;
+const bkRow=()=>`<button class="row" role="switch" aria-checked="${!!P.set.cp}" data-a="set:cp"><span><b>Copy after each game</b><small>A fresh backup is copied when you leave the results, ready to paste</small></span><i class="sw"></i></button>`;
 const faces=(on,pts)=>AV.map((a,i)=>{const lk=pts<a[3];if(lk&&!pts)return '';return `<button type="button" data-a="face:${i}" class="${lk?'lk':''}" aria-pressed="${i==on}" aria-label="${a[0]}${lk?', unlocks at '+fmt(a[3])+' points':''}">${av(i)}${lk?`<em>${fmt(a[3])}<br>pts</em>`:''}</button>`}).join('');
 const dlg=$('#dlg');let hard=false;
 function ask(h,must=false){hard=must;$('#dIn').parentNode.innerHTML=`<div id="dIn">${h}</div>`;if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
@@ -507,11 +550,11 @@ const a_=l=>(l==1||l==4?'an ':'a ')+LV[l].n;
 const start=l=>{shut();begin(fresh(l))};
 const DO={
  tab(v){show(v)},level(i){i=+i;const s=sum(P),l=LV[i];if(l.pts&&s.pts<l.pts&&!s.lv[i])return toast(`${l.n} opens at ${fmt(l.pts)} points. You have ${fmt(s.pts)}.`);const c=P.cur.a;if(c&&pctOf(c)>0)return ask(`<div class="in"><h2>Leave your ${LV[c.l].n} game?</h2><p class="note" style="font-size:17px">It is ${pctOf(c)}% done. Starting ${a_(i)} puzzle replaces it.</p><button class="btn" data-a="resume:a">Continue ${LV[c.l].n}</button><button class="btn alt" data-a="start:${i}">Start ${l.n}</button></div>`);start(i)},
- start(i){start(+i)},again(i){start(+i)},resume(k){shut();const c=P.cur[k];if(c)begin(dec(c))},
+ start(i){start(+i)},again(i){autoBk();start(+i)},resume(k){shut();const c=P.cur[k];if(c)begin(dec(c))},
  day(d){shut();if(dGame(d))return show('daily');const c=P.cur.d;if(c&&c.d==d)return begin(dec(c));begin(fresh(dLevel(d),d))},dgo(){DO.day(dPick)},pickday(d){dPick=d;DRAW.daily()},mon(n){const [y,m]=month.split('-').map(Number);month=ymd(new Date(y,m-1+ +n,1)).slice(0,7);DRAW.daily()},
  retry(){const o=G0;shut();begin(dec({...enc({...o,over:0}),id:Date.now().toString(36)+'r',v:o.giv,nt:'',t:0,m:0,h:0,n:0,ch:0,mc:0,sc:0,aw:'0'.repeat(81)}))},
  pause,go(){shut();go()},restart(){const o=G0;shut();begin(dec({...enc(o),v:o.giv,nt:'',t:0,m:0,h:0,n:0,ch:0,mc:0,sc:0,aw:'0'.repeat(81)}))},
- leave(){if(run)stop();const d=G0?.d;shut();G0=null;show(d&&d!=today()?'daily':'home');later(300)},home(){shut();G0=null;show('home')},close(){shut()},
+ leave(){if(run)stop();const d=G0?.d;shut();G0=null;show(d&&d!=today()?'daily':'home');later(300)},home(){autoBk();shut();G0=null;show('home')},close(){shut()},
  undo,auto,hint,notes(){noteOn=!noteOn;tools()},pin(){P.set.pin=P.set.pin?0:1;P.u=Date.now();pin=P.set.pin?(sel>=0&&G0.val[sel])||1:0;if(P.set.pin)toast('Pick a digit, then tap every square it goes in.');tools();paint();keep(P,false)},tipgo(){if(tip){const t=tip;put(t.c,t.d)}},
  badge(id){const b=BADGES.find(x=>x.id==id),s=sum(P),e=P.b[id],h=Math.min(b.need,b.have(s));ask(`<div class="in" style="justify-items:center;text-align:center">${medal(b,e).replace('class="medal"','class="medal" style="width:150px;height:150px"')}<h2>${b.n}</h2><p style="font-size:18px">${b.d}</p>${e?`<p class="note">Earned ${new Date(e).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})}, +${fmt(b.bonus)} points</p>`:`<div class="pb" style="width:220px"><i style="width:${h/b.need*100}%"></i></div><p class="note">${fmt(h)} of ${fmt(b.need)}. Pays ${fmt(b.bonus)} points.</p>`}<button class="btn alt" data-a="close">Close</button></div>`)},
  flt(i){flt=+i;more=30;const x=$('.chips')?.scrollLeft;DRAW.history();$('.chips').scrollLeft=x},more(){more+=30;DRAW.history()},
@@ -525,17 +568,18 @@ const DO={
 /* a backup is text the player pastes, so only known fields and shapes come back in */
 const packed=()=>'DAYBREAK1:'+btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(live())))) ;
 const int=(x,a,b)=>Math.min(b,Math.max(a,Math.floor(+x)||0));
-function clean(p){if(!p||!/^k[a-z0-9]{6,24}$/.test(p.id))return null;const name=String(p.name??'').trim().slice(0,18);if(!name)return null;const o=blank(name,int(p.av,0,AV.length-1));o.id=p.id;o.made=int(p.made,0,9e15);o.u=int(p.u,0,9e15);if(SKY.some(s=>s[0]===p.th))o.th=p.th;for(const k of ['snd','strict','pin'])o.set[k]=p.set?.[k]?1:0;if(['auto','light','dark'].includes(p.set?.mode))o.set.mode=p.set.mode;
+function clean(p){if(!p||!/^k[a-z0-9]{6,24}$/.test(p.id))return null;const name=String(p.name??'').trim().slice(0,18);if(!name)return null;const o=blank(name,int(p.av,0,AV.length-1));o.id=p.id;o.made=int(p.made,0,9e15);o.u=int(p.u,0,9e15);if(SKY.some(s=>s[0]===p.th))o.th=p.th;for(const k of ['snd','strict','pin','cp'])o.set[k]=p.set?.[k]?1:0;if(['auto','light','dark'].includes(p.set?.mode))o.set.mode=p.set.mode;
  for(const b of BADGES)if(+p.b?.[b.id]>0)o.b[b.id]=int(p.b[b.id],1,9e15);
  for(const x of Array.isArray(p.g)?p.g:[]){if(!/^[a-z0-9]{4,24}$/.test(x?.i)||!(+x.e>0))continue;const g={i:x.i,e:int(x.e,1,8e15),l:int(x.l,0,5),t:int(x.t,1,1e6),p:int(x.p,0,1e5),m:int(x.m,0,999),h:int(x.h,0,99),n:x.n?1:0,c:int(x.c,0,81),w:x.w?1:0};if(/^\d{4}-\d\d-\d\d$/.test(x.d)){g.d=x.d;g.o=x.o?1:0}if(x.s)g.s=1;o.g.push(g)}
  for(const k of ['a','d']){const c=p.cur?.[k];if(c&&/^[a-z0-9]{4,24}$/.test(c.id)&&/^\d{81}$/.test(c.g)&&/^\d{81}$/.test(c.v)&&/^[01]{81}$/.test(c.aw)&&(c.nt===''||/^[a-z0-9]*(,[a-z0-9]*){80}$/.test(c.nt))&&(c.d===''||/^\d{4}-\d\d-\d\d$/.test(c.d)))o.cur[k]={id:c.id,l:int(c.l,0,5),d:c.d,o:c.o?1:0,s:c.s?1:0,g:c.g,v:c.v,nt:c.nt,t:int(c.t,0,1e9),m:int(c.m,0,999),h:int(c.h,0,99),n:c.n?1:0,ch:int(c.ch,0,81),mc:int(c.mc,0,81),sc:int(c.sc,0,1e5),aw:c.aw,u:int(c.u,0,9e15)}}return o}
 Object.assign(DO,{
- backup(){const t=packed(),done=()=>toast('Backup copied. Paste it somewhere safe, such as Notes.'),show_=()=>{ask(`<div class="in"><h2 tabindex="-1" autofocus>Your backup</h2><p class="note" style="font-size:17px">Select all of this text and copy it.</p><textarea id="bkOut" readonly aria-label="Backup text"></textarea><button class="btn alt" data-a="close">Close</button></div>`);$('#bkOut').value=t};try{navigator.clipboard.writeText(t).then(done,show_)}catch{show_()}},
+ backup(){const t=packed(),done=()=>{ls.set('bk',Date.now());toast('Backup copied. Paste it somewhere safe, such as Notes.')},show_=()=>{ask(`<div class="in"><h2 tabindex="-1" autofocus>Your backup</h2><p class="note" style="font-size:17px">Select all of this text and copy it.</p><textarea id="bkOut" readonly aria-label="Backup text"></textarea><button class="btn alt" data-a="close">Close</button></div>`);$('#bkOut').value=t};try{navigator.clipboard.writeText(t).then(done,show_)}catch{show_()}},
+ bkwin(){const e=$('#bkWin'),no=()=>{e.textContent='Use Copy backup on the You tab'};try{copyBk().then(()=>{e.textContent='Backup copied'},no)}catch{no()}},
  askrestore(){ask(`<div class="in"><h2 tabindex="-1" autofocus>Restore players</h2><p class="note" style="font-size:17px">Paste a backup. Its players are added to the ones here, and nothing is erased.</p><textarea id="bkIn" aria-label="Backup text" placeholder="DAYBREAK1:" autocomplete="off" spellcheck="false" autocapitalize="off"></textarea><p class="err" id="bkErr" role="alert" style="margin:0"></p><button class="btn" data-a="restore">Restore players</button><button class="btn txt" data-a="close">Cancel</button></div>`)},
  restore(){let a=null;try{const s=$('#bkIn').value.replace(/\s+/g,'');if(!s.startsWith('DAYBREAK1:'))throw 0;a=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.slice(10)),c=>c.charCodeAt(0))));if(!Array.isArray(a))throw 0;a=a.map(clean).filter(Boolean)}catch{a=null}if(!a?.length)return $('#bkErr').textContent='That isn’t a full Daybreak backup. Copy it again and paste all of it.';
   for(const p of a){const m=all[p.id]&&!all[p.id].del?merge(all[p.id],p):p;if(all[p.id]?.del)m.u=Date.now();if(P&&P.id==p.id)Object.assign(P,m);else all[p.id]=m;keep(all[p.id])}shut();if(P){award(P);keep(P)}toast(plural(a.length,'player')+' restored.');if(!P||view=='hello'){adding=false;use(a[0].id);if(live().length>1)pickPlayer()}else show('you')}
 });
-const redo=()=>{if(dlg.open){const r=dlg.querySelector('[role=switch]')?.parentNode;if(r)r.innerHTML=settings()}else if(view=='you')$('#ySet').innerHTML=settings()};
+const redo=()=>{if(dlg.open){const r=dlg.querySelector('[role=switch]')?.parentNode;if(r)r.innerHTML=settings()}else if(view=='you'){$('#ySet').innerHTML=settings();$('#yBk').innerHTML=bkRow()}};
 $('#helloForm').addEventListener('submit',e=>{e.preventDefault();const n=$('#nm').value.trim();if(!n)return $('#nmErr').textContent='Type a name to start.';if(taken(n))return $('#nmErr').textContent='Someone here already uses that name.';$('#nm').blur();const p=blank(n,newAv);all[p.id]=p;adding=false;keep(p);use(p.id)});
 dlg.addEventListener('submit',e=>{e.preventDefault();const p=all[edit.id],n=$('#edNm').value.trim();if(!n)return $('#edErr').textContent='Type a name first.';if(taken(n,p.id))return $('#edErr').textContent='Someone here already uses that name.';p.name=n;p.av=edit.av;p.u=Date.now();keep(p,false);edit=null;shut();show('you')});
 
@@ -554,9 +598,10 @@ document.addEventListener('gesturestart',e=>e.preventDefault());document.addEven
 const hot=self.claude?.hot;hot?.snapshot?.(()=>{if(run)save();return{v:view,k:G0&&!G0.over?(G0.d?'d':'a'):'',n:$('#nm').value,a:Object.values(all),c:P?.id||''}});
 if(live().length){const c=all[idx.cur]&&!all[idx.cur].del?idx.cur:live()[0].id;use(c)}else show('hello');
 hot?.ready?.(d=>{if(!d?.a)return;for(const p of d.a)all[p.id]=all[p.id]?merge(all[p.id],p):p;if(all[d.c]&&!all[d.c].del)use(d.c);if(d.n)$('#nm').value=d.n;if(P&&d.k&&P.cur[d.k])begin(dec(P.cur[d.k]),false);else if(P&&d.v&&d.v!='game'&&d.v!='hello')show(d.v)});
-connect();
+connect();setTimeout(brew,900);
 }
 </script>
-<script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+<script>if('serviceWorker' in navigator){let had=!!navigator.serviceWorker.controller;navigator.serviceWorker.addEventListener('controllerchange',()=>{const idle=document.getElementById('game').hidden&&document.getElementById('hello').hidden&&!document.getElementById('dlg').open;if(had&&idle)location.reload();had=true})}
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
 </body>
 </html>
