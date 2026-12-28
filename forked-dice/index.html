@@ -11,20 +11,30 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2 29 9v14l-13 7L3 23V9z' fill='%23ffe25a'/%3E%3Cpath d='M16 9l7 12H9z' fill='%233b1020'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500;700&family=Ma+Shan+Zheng&display=swap">
-<link rel="stylesheet" href="style.css">
+<style>html{background:#260814}body{margin:0;background:#3b1020;color:#fff1e0;font-family:system-ui,sans-serif}</style>
+<script>
+/* The one place that knows the build and the files. `node stamp.js` writes a new BUILD whenever a file has changed; the address of
+   every file carries it, so a phone never mixes old and new files. The home screen needs only `first`; the rest comes behind it. */
+const BUILD='73eb9929';
+const LOAD=(()=>{
+ const first=['content.js','net.js','app.js'],art=['art.js'],rest=['events.js','story.js','more.js','world.js','people.js','engine.js','open.js','nations.js','folk.js','plot.js','past.js']; // in this order
+ const KB={'art.js':169,'events.js':23,'story.js':16,'more.js':72,'world.js':347,'people.js':585,'engine.js':42,'open.js':23,'nations.js':8,'folk.js':9,'plot.js':6,'past.js':5},all=Object.values(KB).reduce((a,b)=>a+b); // size on the way, for the progress line
+ const at=f=>f+(BUILD==='dev'?'':'?v='+BUILD),o={failed:false,got:0};let since=0,rate=60;
+ const add=f=>new Promise(ok=>{const s=document.createElement('script');s.async=false;s.src=at(f);
+  s.onload=()=>{o.got+=KB[f]||0;const n=performance.now();if(o.got)rate=o.got/Math.max(1,(n-o.t0)/1000);since=n;ok()};
+  s.onerror=()=>fetch(at(f),{method:'HEAD'}).then(r=>{if(r.status!==404)o.failed=true},()=>{o.failed=true}).then(()=>{o.got+=KB[f]||0;ok()}); // a file that does not exist is not needed
+  document.head.append(s)});
+ document.write('<link rel="stylesheet" href="'+at('style.css')+'">');
+ let gotArt,gotAll;o.art=new Promise(r=>gotArt=r);o.all=new Promise(r=>gotAll=r);
+ o.part=()=>Math.min(.98,(o.got+Math.min(all-o.got,rate*(performance.now()-since)/1000*.8))/all);
+ Promise.all(first.map(add)).then(()=>{o.t0=since=performance.now();const a=art.map(add),b=rest.map(add);Promise.all(a).then(gotArt);Promise.all([...a,...b]).then(gotAll)});
+ return o})();
+</script>
 </head>
 <body>
-<div id="app"></div>
+<div id="app"><div class="splash"><h1 class="logo">歧路双骰<small>Forked Dice</small></h1><p>正在摆桌子…… Setting the table…</p></div></div>
 <div id="sheet"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <noscript>请打开 JavaScript 再来。Please turn on JavaScript to play.</noscript>
-<script src="content.js"></script>
-<script src="events.js"></script>
-<script src="story.js"></script>
-<script src="more.js"></script>
-<script src="engine.js"></script>
-<script src="art.js"></script>
-<script src="net.js"></script>
-<script src="app.js"></script>
 </body>
 </html>
