@@ -601,7 +601,7 @@ dlg.addEventListener('submit',e=>{e.preventDefault();const p=all[edit.id],n=$('#
 /* ---------- playing with friends ----------
    Phones talk through free public MQTT relays, using every relay that answers. A room code picks the channel and the key,
    so messages are unreadable without it. One phone hosts the room settings; if it goes quiet the next player takes over. */
-const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const RELAYS=['wss://mqtt.eclipseprojects.io/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 const ALPHA='ABCDEFGHJKMNPQRSTUVWXYZ23456789',newCode=()=>[...crypto.getRandomValues(new Uint8Array(6))].map(b=>ALPHA[b%31]).join('');
 const tidy=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6),rid=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>(b%36).toString(36)).join('');
 function wire(code,me,got,state){
